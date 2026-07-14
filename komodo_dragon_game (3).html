@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Komodo Dragon: Island Apex</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#3b3226;font-family:'Georgia',serif;}
+  canvas{display:block;cursor:crosshair;}
+  #hud{position:fixed;top:0;left:0;right:0;padding:14px 18px;pointer-events:none;color:#f2e9d8;text-shadow:0 2px 4px rgba(0,0,0,.8);}
+  .bar-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;max-width:280px;}
+  .bar-label{width:62px;font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.85;}
+  .bar-bg{flex:1;height:12px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:6px;overflow:hidden;}
+  .bar-fill{height:100%;transition:width .15s ease;}
+  #health .bar-fill{background:linear-gradient(90deg,#8b2f2f,#c94b4b);}
+  #stamina .bar-fill{background:linear-gradient(90deg,#3f7d3a,#7fbf5a);}
+  #venom .bar-fill{background:linear-gradient(90deg,#3a6b5e,#4fd6b0);}
+  #topRight{position:fixed;top:14px;right:18px;text-align:right;color:#f2e9d8;text-shadow:0 2px 4px rgba(0,0,0,.8);pointer-events:none;}
+  #score{font-size:26px;font-weight:bold;}
+  #kills{font-size:13px;opacity:.85;margin-top:2px;}
+  #feed{position:fixed;top:120px;left:18px;color:#ffe9b3;font-size:14px;text-shadow:0 2px 4px rgba(0,0,0,.9);pointer-events:none;max-width:320px;}
+  #feed div{margin-bottom:4px;opacity:0;animation:fadein .3s ease forwards, fadeout .5s ease 3.2s forwards;}
+  @keyframes fadein{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+  @keyframes fadeout{to{opacity:0;}}
+  #tip{position:fixed;bottom:14px;left:18px;color:#e6dcc6;font-size:12.5px;text-shadow:0 2px 4px rgba(0,0,0,.8);pointer-events:none;line-height:1.5;background:rgba(20,16,10,.35);padding:8px 12px;border-radius:8px;}
+  #startScreen{position:fixed;inset:0;background:radial-gradient(ellipse at center,#5a4a30,#211a10 80%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;color:#f2e9d8;text-align:center;z-index:20;overflow-y:auto;padding:40px 16px 60px;box-sizing:border-box;}
+  #startScreen h1{font-size:44px;letter-spacing:2px;margin:0 0 6px;color:#e8cf8a;text-shadow:0 3px 8px rgba(0,0,0,.7);}
+  #startScreen h2{font-weight:normal;font-size:15px;opacity:.75;margin:0 0 26px;letter-spacing:1px;}
+  #startScreen .rules{font-size:13px;line-height:1.65;max-width:460px;opacity:.9;margin-bottom:22px;text-align:left;background:rgba(0,0,0,.25);padding:14px 20px;border-radius:10px;border:1px solid rgba(255,255,255,.1);}
+  #startScreen button{background:linear-gradient(180deg,#c9a24a,#9c7a2e);border:none;color:#241c0d;font-size:18px;padding:12px 34px;border-radius:8px;cursor:pointer;font-weight:bold;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,.5);}
+  #startScreen button:hover{filter:brightness(1.1);}
+  #trackBanner{position:fixed;left:50%;top:70px;transform:translateX(-50%);color:#ffd88a;font-size:15px;text-shadow:0 2px 4px rgba(0,0,0,.9);background:rgba(20,16,10,.4);padding:6px 16px;border-radius:20px;display:none;pointer-events:none;}
+  #minimap{position:fixed;right:18px;bottom:18px;width:180px;height:180px;border-radius:8px;border:2px solid rgba(230,220,190,.35);background:rgba(20,16,10,.55);box-shadow:0 4px 14px rgba(0,0,0,.5);}
+
+  #touchControls{display:none;}
+  body.touch-device #touchControls{display:block;}
+  body.touch-device #minimap{width:110px;height:110px;top:14px;right:14px;bottom:auto;}
+  body.touch-device #tip{display:none;}
+  #joyBase{position:fixed;left:26px;bottom:26px;width:120px;height:120px;border-radius:50%;background:rgba(20,16,10,.4);border:2px solid rgba(230,220,190,.35);touch-action:none;z-index:15;}
+  #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(230,220,190,.55);border:2px solid rgba(255,255,255,.4);pointer-events:none;}
+  .touchBtn{position:fixed;width:62px;height:62px;border-radius:50%;background:rgba(20,16,10,.5);border:2px solid rgba(230,220,190,.4);color:#f2e9d8;font-size:22px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;z-index:15;box-shadow:0 3px 8px rgba(0,0,0,.4);}
+  .touchBtn:active, .touchBtn.active{background:rgba(201,164,74,.55);}
+  #btnBite{right:24px;bottom:104px;width:74px;height:74px;font-size:26px;}
+  #btnTongue{right:106px;bottom:40px;}
+  #btnSprint{right:24px;bottom:196px;}
+  #btnCrouch{right:106px;bottom:130px;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="minimap" width="180" height="180"></canvas>
+
+<div id="touchControls">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div class="touchBtn" id="btnSprint">🏃</div>
+  <div class="touchBtn" id="btnCrouch">🐾</div>
+  <div class="touchBtn" id="btnTongue">👅</div>
+  <div class="touchBtn" id="btnBite">🦷</div>
+</div>
+
+<div id="hud">
+  <div class="bar-row" id="health"><div class="bar-label">Health</div><div class="bar-bg"><div class="bar-fill" style="width:100%"></div></div></div>
+  <div class="bar-row" id="stamina"><div class="bar-label">Stamina</div><div class="bar-bg"><div class="bar-fill" style="width:100%"></div></div></div>
+  <div class="bar-row" id="venom"><div class="bar-label">Venom</div><div class="bar-bg"><div class="bar-fill" style="width:100%"></div></div></div>
+</div>
+<div id="topRight">
+  <div id="score">0</div>
+  <div id="kills">0 taken down</div>
+  <div id="highScoreText" style="font-size:12px;opacity:.75;margin-top:2px;">Best: 0</div>
+  <div id="stageText" style="font-size:13px;margin-top:6px;color:#e8cf8a;">Hatchling</div>
+  <div id="dayPhaseText" style="font-size:13px;opacity:.85;margin-top:2px;">☀️ Day</div>
+  <div id="weatherText" style="font-size:13px;opacity:.85;margin-top:2px;">☀️ Clear</div>
+</div>
+<div id="trackBanner">Tracking wounded prey — follow the scent trail</div>
+<div id="baskingBanner" style="position:fixed;left:50%;top:108px;transform:translateX(-50%);color:#ffcf8a;font-size:15px;text-shadow:0 2px 4px rgba(0,0,0,.9);background:rgba(20,16,10,.4);padding:6px 16px;border-radius:20px;display:none;pointer-events:none;">☀️ Basking — health & stamina recovering fast</div>
+<div id="feed"></div>
+<div id="tip">WASD / Arrows to move in that direction &nbsp;•&nbsp; Shift to sprint &nbsp;•&nbsp; Ctrl to crouch-stalk &nbsp;•&nbsp; Space to flick tongue (scent) &nbsp;•&nbsp; E / Click to bite</div>
+
+<div id="startScreen">
+  <h1>🦎 KOMODO DRAGON</h1>
+  <h2>Apex predator of Komodo Island</h2>
+  <div class="rules">
+    <b>Move</b> — WASD or Arrow Keys, the dragon turns to face whichever direction you press<br>
+    <b>Sprint</b> — Hold Shift (drains stamina, Komodo dragons can only burst for ~20km/h briefly)<br>
+    <b>Crouch-stalk</b> — Hold Ctrl to move slowly and stay harder to detect<br>
+    <b>Tongue-flick</b> — Space, to smell out prey and wounded trails<br>
+    <b>Bite</b> — E or Click, when close enough<br>
+    <b>Basking rocks</b> — sun-warmed stones scattered on the island; stay still near one to heal and recover stamina fast<br>
+    <b>Rival dragons</b> — other Komodo dragons roam the island, sized differently from you. They'll hunt the same prey and steal kills, and may confront you if you get too close — bite back to drive them off<br>
+    <b>Growth</b> — you start as a Hatchling and grow into Juvenile, Sub-Adult, Adult, and Apex Predator as your score climbs, gaining size, health, and resilience<br>
+    <b>Day &amp; night</b> — the island cycles through day, dusk, night, and dawn. You're slower and stealthier in the dark, and basking rocks only work well in real sunlight<br>
+    <b>Ambush</b> — approach crouched and strike before your target notices you for a critical bite (2x damage, and free venom on buffalo)<br>
+    <b>Minimap</b> — top-right on touch devices (bottom-right on desktop) shows prey, rivals, basking rocks, and your current view<br>
+    <b>Weather</b> — rain and storms roll through, cutting visibility both ways: prey and rivals struggle to spot you too<br>
+    <b>Legendary prey</b> — rare, named animals occasionally appear on the island, tougher than normal but worth a big score bonus<br>
+    <b>Touch devices</b> — an on-screen joystick and action buttons appear automatically<br>
+    <b>The archipelago</b> — three islands, each different: Komodo Island (savanna, the full mix of prey), Rinca Rainforest (lush jungle, more deer and boar), and Gunung Api (volcanic, sparse and harsh). Open ocean lies between them — swim across<br>
+    <b>Herds</b> — deer travel in small groups and alert each other when one spots you, so a clumsy approach can spook the whole herd at once<br>
+    <b>Danger to the small</b> — as a Hatchling or Juvenile, much larger rivals may hunt <i>you</i> as prey rather than just compete with you. Stay stealthy, or grow up fast<br>
+    <b>Crocodiles</b> — the open ocean isn't empty. Crocodiles lurk near the coastlines and will ambush you while you're swimming, then submerge and cool down before striking again<br>
+    <b>???</b> — reach the top of the food chain and something changes on the horizon<br><br>
+    Deer and boar can be taken down directly. <b>Water buffalo</b> are too strong to kill outright —
+    bite them to inject venom, then track the bleeding scent trail as they weaken over time, just like real
+    Komodo dragons do in the wild.
+  </div>
+  <button id="startBtn">Begin the Hunt</button>
+</div>
+
+<script>
+(function(){
+"use strict";
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimap');
+const minimapCtx = minimapCanvas.getContext('2d');
+function resize(){ canvas.width = innerWidth; canvas.height = innerHeight; }
+resize(); addEventListener('resize', resize);
+
+// ---------- RNG ----------
+function mulberry32(a){ return function(){ let t=a+=0x6D2B79F5; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; }; }
+const rand = mulberry32(1337);
+
+// ---------- WORLD ----------
+const WORLD_W = 8600, WORLD_H = 6600;
+const cam = {x:WORLD_W/2, y:WORLD_H/2};
+
+// ---------- ISLANDS (archipelago, separated by open ocean) ----------
+// ISLAND_DEFS holds every island's geometry (precomputed even if not yet unlocked).
+// ISLANDS is the active/visible/collidable subset — starts without the hidden endgame island.
+const ISLAND_DEFS = [
+  { id:'main', name:'Komodo Island', biome:'savanna', groundColor:'#c9b077',
+    blobs: [ {x:2600,y:3000,r:900}, {x:3120,y:2620,r:520}, {x:2120,y:3420,r:480},
+             {x:3200,y:3500,r:460}, {x:1980,y:2680,r:420}, {x:2720,y:3780,r:420},
+             {x:2420,y:2300,r:400} ] },
+  { id:'rainforest', name:'Rinca Rainforest', biome:'jungle', groundColor:'#7f9457',
+    blobs: [ {x:5500,y:1500,r:520}, {x:5840,y:1720,r:340}, {x:5200,y:1680,r:320}, {x:5580,y:1140,r:300} ] },
+  { id:'volcanic', name:'Gunung Api', biome:'volcanic', groundColor:'#5c5148',
+    blobs: [ {x:5300,y:4600,r:480}, {x:5580,y:4340,r:300}, {x:5040,y:4860,r:300}, {x:5360,y:4940,r:260} ] },
+  { id:'endgame', name:'Padar Ridge', biome:'endgame', groundColor:'#a68a4a', hidden:true,
+    blobs: [ {x:7500,y:5400,r:520}, {x:7820,y:5180,r:320}, {x:7220,y:5600,r:300},
+             {x:7680,y:5680,r:280}, {x:7280,y:5100,r:260} ] },
+];
+for(const isl of ISLAND_DEFS){
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for(const b of isl.blobs){ minX=Math.min(minX,b.x-b.r); maxX=Math.max(maxX,b.x+b.r); minY=Math.min(minY,b.y-b.r); maxY=Math.max(maxY,b.y+b.r); }
+  isl.bbox = {minX,maxX,minY,maxY};
+  let cx=0,cy=0; for(const b of isl.blobs){ cx+=b.x; cy+=b.y; } isl.center = {x:cx/isl.blobs.length, y:cy/isl.blobs.length};
+  let coverR = 0;
+  for(const b of isl.blobs){ coverR = Math.max(coverR, Math.hypot(b.x-isl.center.x, b.y-isl.center.y)+b.r); }
+  isl.coverR = coverR;
+}
+const ISLANDS = ISLAND_DEFS.filter(d=>!d.hidden);
+const endgameIsland = ISLAND_DEFS.find(d=>d.id==='endgame');
+function isLand(x,y){
+  for(const isl of ISLANDS){
+    for(const b of isl.blobs){ if((x-b.x)*(x-b.x)+(y-b.y)*(y-b.y) < b.r*b.r) return isl; }
+  }
+  return null;
+}
+function randomPointOnIsland(isl){
+  const {minX,maxX,minY,maxY} = isl.bbox;
+  for(let tries=0;tries<40;tries++){
+    const x = minX+rand()*(maxX-minX), y = minY+rand()*(maxY-minY);
+    if(isLand(x,y)===isl) return {x,y};
+  }
+  return {x:isl.center.x, y:isl.center.y};
+}
+function biomeGroundColor(biome){
+  return biome==='jungle' ? '#7f9457' : (biome==='volcanic' ? '#5c5148' : (biome==='endgame' ? '#a68a4a' : '#c9b077'));
+}
+
+// terrain zones — soft-edged regions that change ground look and stealth.
+// Rainforest/Volcanic islands count as one big zone each (wholeIsland: skip extra render tint,
+// biome ground color already conveys it); Main Island keeps a couple of local patches for variety.
+const mainIsland = ISLANDS[0], rainforestIsland = ISLANDS[1], volcanicIsland = ISLANDS[2];
+const zones = [];
+for(let i=0;i<2;i++){ const p = randomPointOnIsland(mainIsland); zones.push({type:'jungle', x:p.x, y:p.y, r:220+rand()*140}); }
+{ const p = randomPointOnIsland(mainIsland); zones.push({type:'volcanic', x:p.x, y:p.y, r:170+rand()*100}); }
+zones.push({type:'jungle', x: rainforestIsland.center.x, y: rainforestIsland.center.y, r: rainforestIsland.coverR+20, wholeIsland:true});
+zones.push({type:'volcanic', x: volcanicIsland.center.x, y: volcanicIsland.center.y, r: volcanicIsland.coverR+20, wholeIsland:true});
+function getZoneAt(x,y){
+  for(const z of zones){ if(Math.hypot(x-z.x,y-z.y) < z.r) return z; }
+  return null;
+}
+
+// decor, distributed per-island according to biome
+const decor = [];
+function scatterDecor(isl, count){
+  for(let i=0;i<count;i++){
+    const p = randomPointOnIsland(isl);
+    let type;
+    if(isl.biome==='jungle') type = rand()<0.6 ? 'palm' : 'grass';
+    else if(isl.biome==='volcanic') type = rand()<0.75 ? 'rock' : 'grass';
+    else type = rand()<0.55 ? 'grass' : (rand()<0.75 ? 'rock' : 'palm');
+    decor.push({ x:p.x, y:p.y, type, size: 8+rand()*18, rot: rand()*Math.PI*2, tone: rand() });
+  }
+}
+scatterDecor(mainIsland, 420);
+scatterDecor(rainforestIsland, 300);
+scatterDecor(volcanicIsland, 180);
+
+// waterholes (interior lakes, distinct from surrounding ocean)
+const waterholes = [];
+function scatterWaterholes(isl, count, rMin, rMax){
+  for(let i=0;i<count;i++){ const p = randomPointOnIsland(isl); waterholes.push({x:p.x, y:p.y, r:rMin+rand()*(rMax-rMin)}); }
+}
+scatterWaterholes(mainIsland, 5, 90, 180);
+scatterWaterholes(rainforestIsland, 2, 70, 120);
+scatterWaterholes(volcanicIsland, 1, 60, 100);
+function inWater(x,y){
+  for(const w of waterholes){ if(Math.hypot(x-w.x,y-w.y) < w.r*0.92) return w; }
+  return null;
+}
+function isOcean(x,y){ return !isLand(x,y); }
+
+// basking rocks — sun-warmed flat stones; resting near one speeds up healing & stamina recovery.
+// Volcanic Island gets extra (geothermal warmth).
+const baskingRocks = [];
+function scatterBaskingRocks(isl, count){
+  for(let i=0;i<count;i++){
+    let p, tries=0;
+    do { p = randomPointOnIsland(isl); tries++; } while(inWater(p.x,p.y) && tries<20);
+    baskingRocks.push({x:p.x, y:p.y, r:34+rand()*14, glowR: 70+rand()*20});
+  }
+}
+scatterBaskingRocks(mainIsland, 5);
+scatterBaskingRocks(rainforestIsland, 3);
+scatterBaskingRocks(volcanicIsland, 5);
+function onBaskingRock(x,y){
+  for(const b of baskingRocks){ if(Math.hypot(x-b.x,y-b.y) < b.glowR) return b; }
+  return null;
+}
+
+
+// ---------- INPUT ----------
+const keys = {};
+addEventListener('keydown', e=>{
+  keys[e.code]=true;
+  if(e.code==='Space'){ e.preventDefault(); tongueFlick(); }
+  if(e.code==='KeyE'){ tryBite(); }
+});
+addEventListener('keyup', e=> keys[e.code]=false);
+canvas.addEventListener('mousedown', ()=> tryBite());
+
+// ---------- TOUCH CONTROLS ----------
+const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints>0;
+const touchInput = { joyActive:false, joyX:0, joyY:0, sprint:false, crouch:false };
+if(isTouchDevice){
+  document.body.classList.add('touch-device');
+
+  const joyBase = document.getElementById('joyBase');
+  const joyKnob = document.getElementById('joyKnob');
+  let joyTouchId = null;
+  const JOY_R = 46;
+
+  function joyHandle(touch){
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left+rect.width/2, cy = rect.top+rect.height/2;
+    let dx = touch.clientX-cx, dy = touch.clientY-cy;
+    const dist = Math.hypot(dx,dy);
+    if(dist>JOY_R){ dx = dx/dist*JOY_R; dy = dy/dist*JOY_R; }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const mag = Math.min(1, Math.hypot(dx,dy)/JOY_R);
+    if(mag>0.15){
+      touchInput.joyActive = true;
+      touchInput.joyX = dx/Math.hypot(dx,dy);
+      touchInput.joyY = dy/Math.hypot(dx,dy);
+    } else {
+      touchInput.joyActive = false;
+    }
+  }
+  function joyReset(){
+    touchInput.joyActive = false; joyTouchId = null;
+    joyKnob.style.transform = 'translate(0,0)';
+  }
+  joyBase.addEventListener('touchstart', e=>{
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    joyHandle(t);
+  }, {passive:false});
+  joyBase.addEventListener('touchmove', e=>{
+    e.preventDefault();
+    for(const t of e.changedTouches){ if(t.identifier===joyTouchId) joyHandle(t); }
+  }, {passive:false});
+  joyBase.addEventListener('touchend', e=>{
+    e.preventDefault();
+    for(const t of e.changedTouches){ if(t.identifier===joyTouchId) joyReset(); }
+  }, {passive:false});
+  joyBase.addEventListener('touchcancel', joyReset);
+
+  function holdButton(id, onDown, onUp){
+    const el = document.getElementById(id);
+    el.addEventListener('touchstart', e=>{ e.preventDefault(); el.classList.add('active'); onDown(); }, {passive:false});
+    el.addEventListener('touchend', e=>{ e.preventDefault(); el.classList.remove('active'); onUp(); }, {passive:false});
+    el.addEventListener('touchcancel', ()=>{ el.classList.remove('active'); onUp(); });
+  }
+  function tapButton(id, onTap){
+    const el = document.getElementById(id);
+    el.addEventListener('touchstart', e=>{ e.preventDefault(); el.classList.add('active'); onTap(); }, {passive:false});
+    el.addEventListener('touchend', e=>{ e.preventDefault(); el.classList.remove('active'); }, {passive:false});
+  }
+  holdButton('btnSprint', ()=>touchInput.sprint=true, ()=>touchInput.sprint=false);
+  holdButton('btnCrouch', ()=>touchInput.crouch=true, ()=>touchInput.crouch=false);
+  tapButton('btnTongue', ()=>tongueFlick());
+  tapButton('btnBite', ()=>tryBite());
+}
+
+// ---------- PLAYER / SPINE ----------
+const SPINE_N = 16;
+const SEG_DIST = [10,10,12,14,16,18,18,18,17,18,21,24,26,27,25];
+const WIDTHS   = [2.5,9,10.5,7.5,14.5,16.5,17,16.5,15,14,11,8.5,6.5,4.5,2.8,0.8];
+
+// growth stages — the dragon physically grows as score climbs
+const STAGES = [
+  {name:'Hatchling',     minScore:0,    scale:0.55, maxHp:70,  dangerMult:1.6},
+  {name:'Juvenile',      minScore:200,  scale:0.7,  maxHp:85,  dangerMult:1.3},
+  {name:'Sub-Adult',     minScore:700,  scale:0.85, maxHp:100, dangerMult:1.05},
+  {name:'Adult',         minScore:1800, scale:1.0,  maxHp:100, dangerMult:0.85},
+  {name:'Apex Predator', minScore:4000, scale:1.15, maxHp:115, dangerMult:0.65},
+];
+function getStage(sc){
+  let st = STAGES[0];
+  for(const s of STAGES){ if(sc>=s.minScore) st=s; }
+  return st;
+}
+
+const player = {
+  x: mainIsland.center.x, y: mainIsland.center.y, angle: 0,
+  speed: 0, maxSpeed: 95, sprintMult: 2.15,
+  turnRate: 2.6, stamina: 100, health: 100, maxHealth: 70,
+  venomCharges: 3, venomRegen: 0,
+  crouch: false, tongueT: 0, tongueActive:0,
+  breathPhase: 0, jawOpen: 0, isSwimming: false,
+  sizeScale: STAGES[0].scale, stage: STAGES[0],
+};
+let simTime = 0;
+
+// ---------- DAY / NIGHT CYCLE ----------
+const DAY_LENGTH = 220; // seconds for a full cycle
+function getDayNight(t){
+  const frac = (t % DAY_LENGTH) / DAY_LENGTH; // 0 = midnight
+  // phases: 0-0.18 night, 0.18-0.28 dawn, 0.28-0.68 day, 0.68-0.78 dusk, 0.78-1.0 night
+  let phaseName, phaseIcon, lightLevel, color, alpha;
+  if(frac<0.18 || frac>=0.82){ phaseName='Night'; phaseIcon='🌙'; lightLevel=0.08; color=[10,16,38]; alpha=0.42; }
+  else if(frac<0.28){ const p=(frac-0.18)/0.10; phaseName='Dawn'; phaseIcon='🌅'; lightLevel=0.15+0.75*p; color=[70,45,25]; alpha=0.30*(1-p)+0.10; }
+  else if(frac<0.68){ phaseName='Day'; phaseIcon='☀️'; lightLevel=1; color=[0,0,0]; alpha=0; }
+  else if(frac<0.82){ const p=(frac-0.68)/0.14; phaseName='Dusk'; phaseIcon='🌇'; lightLevel=1-0.85*p; color=[80,40,20]; alpha=0.08+0.32*p; }
+  else { phaseName='Night'; phaseIcon='🌙'; lightLevel=0.08; color=[10,16,38]; alpha=0.42; }
+  return {frac, phaseName, phaseIcon, lightLevel, color, alpha};
+}
+
+// ---------- WEATHER ----------
+const weather = { type:'clear', icon:'☀️', intensity:0, timer: 40+rand()*40, lightningT:0 };
+const raindrops = []; // screen-space particles
+function updateWeather(dt){
+  weather.timer -= dt;
+  if(weather.timer<=0){
+    const roll = rand();
+    if(roll<0.55){ weather.type='clear'; weather.icon='☀️'; weather.intensity=0; weather.timer=50+rand()*60; }
+    else if(roll<0.85){ weather.type='rain'; weather.icon='🌧️'; weather.intensity=0.6; weather.timer=35+rand()*35; }
+    else { weather.type='storm'; weather.icon='⛈️'; weather.intensity=1; weather.timer=25+rand()*25; }
+  }
+  if(weather.type==='storm'){
+    weather.lightningT -= dt;
+    if(weather.lightningT<=0 && rand()<dt*0.4){ weather.lightningT = 0.15; }
+  }
+  if(weather.type!=='clear'){
+    const targetCount = weather.type==='storm' ? 140 : 70;
+    while(raindrops.length<targetCount) raindrops.push({x:rand()*canvas.width, y:rand()*canvas.height, len: 10+rand()*14, speed: 500+rand()*300});
+    for(const d of raindrops){
+      d.y += d.speed*dt; d.x -= d.speed*0.18*dt;
+      if(d.y>canvas.height){ d.y=-20; d.x=rand()*canvas.width; }
+    }
+  } else if(raindrops.length){
+    raindrops.length = 0;
+  }
+}
+function weatherSpeedMult(){ return weather.type==='storm' ? 0.85 : (weather.type==='rain' ? 0.95 : 1); }
+function weatherStealthMult(){ return weather.type==='storm' ? 0.55 : (weather.type==='rain' ? 0.75 : 1); }
+
+const spine = [];
+for(let i=0;i<SPINE_N;i++) spine.push({x:player.x, y:player.y});
+
+function updateSpineFor(spineArr, x, y, sizeScale){
+  sizeScale = sizeScale||1;
+  spineArr[0].x = x; spineArr[0].y = y;
+  for(let i=1;i<SPINE_N;i++){
+    const p = spineArr[i], prev = spineArr[i-1];
+    let dx = p.x-prev.x, dy = p.y-prev.y;
+    let d = Math.hypot(dx,dy) || 0.0001;
+    const target = SEG_DIST[i-1]*sizeScale;
+    const diff = (d-target)/d;
+    p.x -= dx*diff; p.y -= dy*diff;
+  }
+}
+function updateSpine(){ updateSpineFor(spine, player.x, player.y, player.sizeScale); }
+
+function spineAngleFor(spineArr, i){
+  const a = spineArr[Math.max(0,i-1)], b = spineArr[Math.min(SPINE_N-1,i+1)];
+  return Math.atan2(b.y-a.y, b.x-a.x) + Math.PI; // pointing toward head
+}
+function spineAngle(i){ return spineAngleFor(spine, i); }
+
+function getSpinePointAt(t){
+  const i0 = Math.max(0,Math.min(SPINE_N-1,Math.floor(t)));
+  const i1 = Math.min(SPINE_N-1, i0+1);
+  const f = t-i0;
+  return { x: spine[i0].x+(spine[i1].x-spine[i0].x)*f, y: spine[i0].y+(spine[i1].y-spine[i0].y)*f };
+}
+function getWidthAt(t){
+  const i0 = Math.max(0,Math.min(SPINE_N-1,Math.floor(t)));
+  const i1 = Math.min(SPINE_N-1, i0+1);
+  const f = t-i0;
+  return WIDTHS[i0]+(WIDTHS[i1]-WIDTHS[i0])*f;
+}
+
+// precomputed scale texture (segment-fraction, lateral-fraction) so it flows naturally with the body
+const SCALES = [];
+for(let i=0;i<260;i++){
+  SCALES.push({ t: 0.4+rand()*13.8, lat: (rand()*2-1)*0.88, size: 1.1+rand()*1.7, tone: rand() });
+}
+
+// ---------- LEGS ----------
+const LEG_DEFS = [
+  {name:'FL', attach:4, side:-1, group:'A', restForward:5,  spread:24, l1:15, l2:16},
+  {name:'FR', attach:4, side: 1, group:'B', restForward:5,  spread:24, l1:15, l2:16},
+  {name:'BL', attach:9, side:-1, group:'B', restForward:-4, spread:22, l1:16, l2:17},
+  {name:'BR', attach:9, side: 1, group:'A', restForward:-4, spread:22, l1:16, l2:17},
+];
+function makeLegs(x,y){
+  return LEG_DEFS.map(d=>({ ...d, foot:{x,y}, stepping:false, from:{x:0,y:0}, to:{x:0,y:0}, t:0 }));
+}
+const legs = makeLegs(player.x, player.y);
+
+function solveIK(ox,oy,tx,ty,l1,l2,bend){
+  let dx=tx-ox, dy=ty-oy;
+  let dist=Math.hypot(dx,dy);
+  dist = Math.min(dist, l1+l2-0.5);
+  dist = Math.max(dist, Math.abs(l1-l2)+0.5);
+  const a = Math.atan2(dy,dx);
+  let cosAngle = (l1*l1+dist*dist-l2*l2)/(2*l1*dist);
+  cosAngle = Math.max(-1,Math.min(1,cosAngle));
+  const angleA = Math.acos(cosAngle);
+  const kneeAngle = a + angleA*bend;
+  return {x: ox+Math.cos(kneeAngle)*l1, y: oy+Math.sin(kneeAngle)*l1};
+}
+
+function updateLegsFor(spineArr, legsArr, dt, moveAmount, swimming, sizeScale){
+  sizeScale = sizeScale||1;
+  for(const leg of legsArr){
+    const sp = spineArr[leg.attach];
+    const ang = spineAngleFor(spineArr, leg.attach);
+    const fwd = {x:Math.cos(ang), y:Math.sin(ang)};
+    const perp = {x:-fwd.y, y:fwd.x};
+    const spreadMul = swimming ? 0.4 : 1;
+    const spread = leg.spread*sizeScale, restForward = leg.restForward*sizeScale;
+    const l1 = leg.l1*sizeScale, l2 = leg.l2*sizeScale;
+    const idealFoot = {
+      x: sp.x + perp.x*spread*spreadMul*leg.side + fwd.x*(swimming?-6*sizeScale:restForward),
+      y: sp.y + perp.y*spread*spreadMul*leg.side + fwd.y*(swimming?-6*sizeScale:restForward)
+    };
+    if(swimming){
+      // legs trail tucked against the body, no stepping — the tail does the work
+      leg.stepping = false; leg.lift = 0;
+      const k = Math.min(1, dt*5);
+      leg.foot.x += (idealFoot.x-leg.foot.x)*k;
+      leg.foot.y += (idealFoot.y-leg.foot.y)*k;
+    } else {
+      if(!leg.stepping){
+        const dist = Math.hypot(idealFoot.x-leg.foot.x, idealFoot.y-leg.foot.y);
+        const groupBusy = legsArr.some(l=>l.group===leg.group && l!==leg && l.stepping);
+        const trigger = (16 + Math.min(28, moveAmount*0.9))*sizeScale;
+        if(dist > trigger && !groupBusy){
+          leg.stepping = true; leg.t = 0;
+          leg.from = {x:leg.foot.x, y:leg.foot.y};
+          leg.to = {x: idealFoot.x + fwd.x*8*sizeScale, y: idealFoot.y + fwd.y*8*sizeScale};
+        }
+      }
+      if(leg.stepping){
+        const stepDur = Math.max(0.09, 0.26 - moveAmount*0.0008);
+        leg.t += dt/stepDur;
+        const tt = Math.min(1, leg.t);
+        const ease = tt<0.5 ? 2*tt*tt : 1-Math.pow(-2*tt+2,2)/2;
+        leg.foot.x = leg.from.x + (leg.to.x-leg.from.x)*ease;
+        leg.foot.y = leg.from.y + (leg.to.y-leg.from.y)*ease;
+        leg.lift = Math.sin(tt*Math.PI)*10*sizeScale;
+        if(leg.t>=1){ leg.stepping=false; leg.lift=0; leg.foot.x=leg.to.x; leg.foot.y=leg.to.y; }
+      } else {
+        leg.lift = 0;
+      }
+    }
+    const shoulder = { x: sp.x + perp.x*(WIDTHS[leg.attach]/2)*sizeScale*leg.side, y: sp.y + perp.y*(WIDTHS[leg.attach]/2)*sizeScale*leg.side };
+    leg.shoulder = shoulder;
+    leg.knee = solveIK(shoulder.x, shoulder.y, leg.foot.x, leg.foot.y, l1, l2, leg.side);
+    // subtle muscle flex: a planted, weight-bearing leg reads slightly thicker than a swinging one
+    leg.flex = (!swimming && !leg.stepping) ? 1 : 0;
+  }
+}
+function updateLegs(dt, moveAmount, swimming){ updateLegsFor(spine, legs, dt, moveAmount, swimming, player.sizeScale); }
+
+// ---------- SCENT / TONGUE ----------
+const scentParticles = []; // {x,y,life,strength}
+const ripples = []; // {x,y,life,maxLife}
+const hitBursts = []; // {x,y,life,maxLife,angle}
+function spawnHitBurst(x,y){
+  for(let i=0;i<8;i++){
+    hitBursts.push({x,y,life:0.5,maxLife:0.5, angle: rand()*Math.PI*2, dist: 8+rand()*14});
+  }
+}
+function updateHitBursts(dt){
+  for(let i=hitBursts.length-1;i>=0;i--){ hitBursts[i].life -= dt; if(hitBursts[i].life<=0) hitBursts.splice(i,1); }
+}
+function tongueFlick(){
+  if(player.tongueActive>0) return;
+  player.tongueActive = 0.45;
+  // reveal nearby scent sources
+  const hx = spine[0].x, hy = spine[0].y;
+  for(const p of prey){
+    const d = Math.hypot(p.x-hx, p.y-hy);
+    const range = p.venom>0 ? 900 : 260;
+    if(d<range){ p.detectedT = 2.2; }
+  }
+}
+
+// ---------- PREY ----------
+const PREY_TYPES = {
+  deer: {label:'Rusa Deer', color:'#8a6a45', dark:'#5f4a30', speed:78, hp:20, score:60, radius:13, direct:true, danger:0},
+  boar: {label:'Wild Boar', color:'#4a3a2c', dark:'#2c231a', speed:60, hp:38, score:110, radius:15, direct:true, danger:0.12},
+  buffalo:{label:'Water Buffalo', color:'#33322f', dark:'#1c1b19', speed:40, hp:220, score:400, radius:24, direct:false, danger:0.22},
+};
+const prey = [];
+function spawnPrey(type, x, y, trophy){
+  const cfg = PREY_TYPES[type];
+  const hpMult = trophy ? trophy.hpMult : 1;
+  const p = {
+    type, x, y, angle: rand()*Math.PI*2,
+    hp: cfg.hp*hpMult, maxHp: cfg.hp*hpMult, venom: 0,
+    state: 'wander', wanderT: rand()*3,
+    wx: x, wy: y, detectedT: 0, aggro:0, flashT:0,
+    speedMult: trophy ? trophy.speedMult : 1,
+  };
+  if(trophy){ p.isTrophy = true; p.trophyName = trophy.name; p.scoreOverride = trophy.scoreBonus; }
+  prey.push(p);
+  return p;
+}
+function spawnHerd(type, isl, herdSize){
+  const center = randomPointOnIsland(isl);
+  const herd = {baseX:center.x, baseY:center.y, seed: rand()*100};
+  for(let i=0;i<herdSize;i++){
+    let x=center.x+(rand()-0.5)*80, y=center.y+(rand()-0.5)*80;
+    if(!isLand(x,y)){ x=center.x; y=center.y; }
+    const p = spawnPrey(type, x, y);
+    p.herd = herd;
+  }
+}
+function spawnScattered(type, isl, count){
+  for(let i=0;i<count;i++){ const pt = randomPointOnIsland(isl); spawnPrey(type, pt.x, pt.y); }
+}
+function spawnWildlife(){
+  // Main Island: full mix, deer in herds
+  spawnHerd('deer', mainIsland, 4); spawnHerd('deer', mainIsland, 3); spawnHerd('deer', mainIsland, 3);
+  spawnScattered('boar', mainIsland, 6);
+  spawnScattered('buffalo', mainIsland, 4);
+  // Rainforest: lush, more deer/boar, herded deer, no buffalo
+  spawnHerd('deer', rainforestIsland, 4); spawnHerd('deer', rainforestIsland, 4);
+  spawnScattered('boar', rainforestIsland, 5);
+  // Volcanic: harsh, sparse — hardy boar only
+  spawnScattered('boar', volcanicIsland, 6);
+}
+spawnWildlife();
+
+// ---------- LEGENDARY TROPHY PREY ----------
+const TROPHY_DEFS = [
+  {base:'buffalo', name:'The One-Horned Buffalo', hpMult:1.9, speedMult:0.9, scoreBonus:900},
+  {base:'boar',    name:'Old Scar',                hpMult:1.6, speedMult:1.15, scoreBonus:500},
+];
+let trophyTimer = 90+rand()*90;
+function loadTrophies(){ try{ return JSON.parse(localStorage.getItem('komodo_trophies')||'[]'); }catch(e){ return []; } }
+function saveTrophyDefeated(name){
+  try{
+    const list = loadTrophies();
+    if(!list.includes(name)){ list.push(name); localStorage.setItem('komodo_trophies', JSON.stringify(list)); return true; }
+    return false;
+  }catch(e){ return false; }
+}
+function updateTrophySpawn(dt){
+  const active = prey.some(p=>p.isTrophy);
+  if(active) return;
+  trophyTimer -= dt;
+  if(trophyTimer<=0){
+    const def = TROPHY_DEFS[Math.floor(rand()*TROPHY_DEFS.length)];
+    const isl = def.base==='buffalo' ? mainIsland : ISLANDS[Math.floor(rand()*ISLANDS.length)];
+    const pt = randomPointOnIsland(isl);
+    const p = spawnPrey(def.base, pt.x, pt.y, def);
+    addFeed(`🏆 A legendary presence stirs on the island: ${def.name}`);
+    trophyTimer = 150+rand()*150;
+  }
+}
+
+// ---------- RIVAL DRAGONS ----------
+const rivals = [];
+function spawnRival(x,y){
+  const spineArr = [];
+  for(let i=0;i<SPINE_N;i++) spineArr.push({x,y});
+  const sizeScale = 0.75+rand()*0.5;
+  const maxHp = Math.round(70*sizeScale*sizeScale);
+  const r = {
+    x, y, angle: rand()*Math.PI*2, speed:0, maxSpeed: 62,
+    hp: maxHp, maxHp, state:'wander', wanderT: rand()*3, wx:x, wy:y,
+    attackCd: 0, fleeT: 0, respawnT: 0, alive: true, flashT:0,
+    spine: spineArr, legs: makeLegs(x,y),
+    breathPhase: rand()*10, jawOpen: 0, sizeScale,
+  };
+  rivals.push(r);
+}
+function spawnRivals(){
+  for(let i=0;i<5;i++){
+    const isl = ISLANDS[Math.floor(rand()*ISLANDS.length)];
+    const pt = randomPointOnIsland(isl);
+    spawnRival(pt.x, pt.y);
+  }
+}
+spawnRivals();
+
+let endgameUnlocked = false;
+function unlockEndgameIsland(){
+  if(endgameUnlocked) return;
+  endgameUnlocked = true;
+  ISLANDS.push(endgameIsland);
+  scatterDecor(endgameIsland, 260);
+  scatterWaterholes(endgameIsland, 2, 80, 140);
+  scatterBaskingRocks(endgameIsland, 4);
+  spawnScattered('buffalo', endgameIsland, 3);
+  spawnScattered('boar', endgameIsland, 4);
+  for(let i=0;i<3;i++){
+    const pt = randomPointOnIsland(endgameIsland);
+    spawnRival(pt.x, pt.y);
+    const r = rivals[rivals.length-1];
+    r.sizeScale = 1.05+rand()*0.2;
+    r.maxHp = Math.round(70*r.sizeScale*r.sizeScale); r.hp = r.maxHp;
+  }
+  addFeed('🏝️ A hidden island reveals itself on the horizon — Padar Ridge, home to the fiercest dragons on the archipelago.');
+}
+
+function updateRivals(dt){
+  for(const r of rivals){
+    if(!r.alive){
+      r.respawnT -= dt;
+      if(r.respawnT<=0){
+        r.alive = true; r.hp = r.maxHp; r.state='wander';
+        const isl = ISLANDS[Math.floor(rand()*ISLANDS.length)];
+        const pt = randomPointOnIsland(isl);
+        r.x = pt.x; r.y = pt.y;
+        for(const p of r.spine){ p.x=r.x; p.y=r.y; }
+        for(const l of r.legs){ l.foot.x=r.x; l.foot.y=r.y; }
+      }
+      continue;
+    }
+    if(r.flashT>0) r.flashT -= dt;
+    if(r.attackCd>0) r.attackCd -= dt;
+
+    const dPlayer = Math.hypot(player.x-r.x, player.y-r.y);
+    const wounded = r.hp < r.maxHp*0.32;
+    const dn2 = getDayNight(simTime);
+    const stealthMul = weatherStealthMult()*(0.55+0.45*dn2.lightLevel)*(player.crouch?0.6:1);
+    const canCannibalize = player.sizeScale < 0.75 && (r.sizeScale - player.sizeScale) > 0.25;
+    const huntRadius = (canCannibalize ? 340 : 210) * stealthMul;
+
+    if(wounded){
+      r.state = 'flee'; r.predatory=false;
+    } else if(dPlayer < huntRadius && r.fleeT<=0){
+      if(canCannibalize && !r.warnedHunt){
+        r.warnedHunt = true;
+        addFeed('⚠️ A larger dragon has caught your scent — it\'s hunting you!');
+      }
+      r.state = 'confront';
+      r.predatory = canCannibalize;
+    } else if(r.state==='confront' && dPlayer>huntRadius*1.5){
+      r.state='wander'; r.predatory=false; r.warnedHunt=false;
+    }
+    if(r.fleeT>0) r.fleeT -= dt;
+
+    if(r.state==='flee'){
+      r.angle = Math.atan2(r.y-player.y, r.x-player.x);
+      r.speed = r.maxSpeed*1.15;
+      if(dPlayer>420){ r.state='wander'; r.fleeT=6; }
+    } else if(r.state==='confront'){
+      r.angle = Math.atan2(player.y-r.y, player.x-r.x);
+      r.speed = r.maxSpeed * (r.predatory?1.1:1);
+      if(dPlayer < 34*r.sizeScale && r.attackCd<=0){
+        const dmg = (r.predatory ? (14+rand()*10) : (7+rand()*7)) * r.sizeScale;
+        player.health = Math.max(0, player.health - dmg);
+        r.attackCd = r.predatory ? 0.9 : 1.1;
+        r.jawOpen = 0.3;
+        addFeed(r.predatory ? 'The larger dragon tears into you!' : 'A rival Komodo dragon bit you!');
+        if(player.health<=0) handlePlayerDefeated(r.predatory);
+      }
+    } else if(r.state==='hunting' && r.targetIdx!=null){
+      const t = prey[r.targetIdx];
+      if(!t){ r.state='wander'; }
+      else{
+        const d = Math.hypot(t.x-r.x, t.y-r.y);
+        r.angle = Math.atan2(t.y-r.y, t.x-r.x);
+        r.speed = r.maxSpeed*0.9;
+        if(d < PREY_TYPES[t.type].radius+18){
+          addFeed(`A rival dragon claimed the ${PREY_TYPES[t.type].label}.`);
+          r.jawOpen = 0.3;
+          prey.splice(r.targetIdx,1);
+          setTimeout(()=>{ const isl=ISLANDS[Math.floor(rand()*ISLANDS.length)]; const pt=randomPointOnIsland(t.type==='buffalo'?mainIsland:isl); spawnPrey(t.type, pt.x, pt.y); }, 4000+rand()*4000);
+          r.state='wander'; r.wanderT=2;
+        }
+      }
+    } else {
+      // wander, occasionally decide to hunt nearby small prey
+      r.wanderT -= dt;
+      if(r.wanderT<=0){
+        r.wanderT = 3+rand()*3;
+        if(rand()<0.4){
+          let best=-1, bestD=520;
+          for(let i=0;i<prey.length;i++){
+            const p=prey[i]; if(p.type==='buffalo') continue;
+            const d=Math.hypot(p.x-r.x,p.y-r.y);
+            if(d<bestD){ bestD=d; best=i; }
+          }
+          if(best>=0){ r.state='hunting'; r.targetIdx=best; }
+        }
+        if(r.state!=='hunting'){ r.wx=r.x+(rand()-0.5)*300; r.wy=r.y+(rand()-0.5)*300; }
+      }
+      if(r.state!=='hunting'){
+        const dx=r.wx-r.x, dy=r.wy-r.y, dd=Math.hypot(dx,dy);
+        r.angle = dd>4 ? Math.atan2(dy,dx) : r.angle;
+        r.speed = r.maxSpeed*0.32;
+      }
+    }
+
+    r.isSwimming = !!inWater(r.x, r.y) || isOcean(r.x, r.y);
+    if(r.isSwimming) r.speed *= 0.72;
+
+    r.x += Math.cos(r.angle)*r.speed*dt;
+    r.y += Math.sin(r.angle)*r.speed*dt;
+    r.x = Math.max(20,Math.min(WORLD_W-20,r.x));
+    r.y = Math.max(20,Math.min(WORLD_H-20,r.y));
+    r.breathPhase += dt * (Math.abs(r.speed)>4 ? 0.6 : 2.1);
+    if(r.jawOpen>0) r.jawOpen = Math.max(0, r.jawOpen-dt);
+    if(r.isSwimming && Math.abs(r.speed)>5 && rand()<dt*8){
+      ripples.push({x:r.x+(rand()-0.5)*10, y:r.y+(rand()-0.5)*10, life:1.1, maxLife:1.1});
+    }
+
+    updateSpineFor(r.spine, r.x, r.y, r.sizeScale);
+    updateLegsFor(r.spine, r.legs, dt, Math.abs(r.speed), r.isSwimming, r.sizeScale);
+  }
+}
+
+// ---------- CROCODILES (ocean hazard, own spine/leg rig) ----------
+const CROC_SPINE_N = 11;
+const CROC_SEG_DIST = [16,18,20,20,20,22,24,26,28,26];
+const CROC_WIDTHS   = [5,12,14,15,14,15,14,11,8,5,2];
+const CROC_LEG_DEFS = [
+  {name:'FL', attach:3, side:-1, restForward:4,  spread:14, l1:10, l2:9,  phase:0},
+  {name:'FR', attach:3, side: 1, restForward:4,  spread:14, l1:10, l2:9,  phase:Math.PI},
+  {name:'BL', attach:6, side:-1, restForward:-3, spread:13, l1:11, l2:10, phase:Math.PI/2},
+  {name:'BR', attach:6, side: 1, restForward:-3, spread:13, l1:11, l2:10, phase:Math.PI*1.5},
+];
+function makeCrocLegs(x,y){ return CROC_LEG_DEFS.map(d=>({ ...d, foot:{x,y} })); }
+function updateCrocSpine(spineArr, x, y){
+  spineArr[0].x = x; spineArr[0].y = y;
+  for(let i=1;i<CROC_SPINE_N;i++){
+    const p = spineArr[i], prev = spineArr[i-1];
+    let dx = p.x-prev.x, dy = p.y-prev.y;
+    let d = Math.hypot(dx,dy) || 0.0001;
+    const target = CROC_SEG_DIST[i-1];
+    const diff = (d-target)/d;
+    p.x -= dx*diff; p.y -= dy*diff;
+  }
+}
+function crocSpineAngle(spineArr, i){
+  const a = spineArr[Math.max(0,i-1)], b = spineArr[Math.min(CROC_SPINE_N-1,i+1)];
+  return Math.atan2(b.y-a.y, b.x-a.x) + Math.PI;
+}
+function updateCrocLegs(spineArr, legsArr, dt, moveAmount){
+  for(const leg of legsArr){
+    const sp = spineArr[leg.attach];
+    const ang = crocSpineAngle(spineArr, leg.attach);
+    const fwd = {x:Math.cos(ang), y:Math.sin(ang)};
+    const perp = {x:-fwd.y, y:fwd.x};
+    const paddle = Math.sin(simTime*4+leg.phase) * 6 * Math.min(1, moveAmount/40);
+    const targetX = sp.x + perp.x*leg.spread*leg.side + fwd.x*(leg.restForward+paddle);
+    const targetY = sp.y + perp.y*leg.spread*leg.side + fwd.y*(leg.restForward+paddle);
+    const k = Math.min(1, dt*6);
+    leg.foot.x += (targetX-leg.foot.x)*k;
+    leg.foot.y += (targetY-leg.foot.y)*k;
+    const shoulder = { x: sp.x + perp.x*(CROC_WIDTHS[leg.attach]/2)*leg.side, y: sp.y + perp.y*(CROC_WIDTHS[leg.attach]/2)*leg.side };
+    leg.shoulder = shoulder;
+    leg.knee = solveIK(shoulder.x, shoulder.y, leg.foot.x, leg.foot.y, leg.l1, leg.l2, leg.side);
+  }
+}
+function spawnCrocodile(x,y){
+  const spineArr = []; for(let i=0;i<CROC_SPINE_N;i++) spineArr.push({x,y});
+  return {
+    x, y, angle: rand()*Math.PI*2, speed:0, maxSpeed:70,
+    state:'lurk', lurkX:x, lurkY:y, wx:x, wy:y, wanderT: rand()*3,
+    attackCd:0, cooldownT:0,
+    spine: spineArr, legs: makeCrocLegs(x,y),
+  };
+}
+const crocodiles = [];
+function spawnCrocodiles(){
+  for(let i=0;i<4;i++){
+    const isl = ISLANDS[Math.floor(rand()*ISLANDS.length)];
+    let x,y,tries=0;
+    do{
+      const ang = rand()*Math.PI*2;
+      const r = isl.coverR + 80 + rand()*220;
+      x = Math.max(40,Math.min(WORLD_W-40, isl.center.x+Math.cos(ang)*r));
+      y = Math.max(40,Math.min(WORLD_H-40, isl.center.y+Math.sin(ang)*r));
+      tries++;
+    } while(isLand(x,y) && tries<20);
+    crocodiles.push(spawnCrocodile(x,y));
+  }
+}
+spawnCrocodiles();
+
+function updateCrocodiles(dt){
+  const dn = getDayNight(simTime);
+  for(const c of crocodiles){
+    if(c.attackCd>0) c.attackCd -= dt;
+    if(c.cooldownT>0) c.cooldownT -= dt;
+
+    const dPlayer = Math.hypot(player.x-c.x, player.y-c.y);
+    const ambushRadius = 240 * weatherStealthMult() * (0.6+0.4*dn.lightLevel);
+    const canAmbush = player.isSwimming && c.cooldownT<=0;
+
+    if(canAmbush && dPlayer<ambushRadius){
+      c.state = 'ambush';
+    } else if(c.state==='ambush' && (dPlayer>ambushRadius*1.6 || !player.isSwimming)){
+      c.state = 'lurk'; c.cooldownT = 10+rand()*6;
+    }
+
+    if(c.state==='ambush'){
+      c.angle = Math.atan2(player.y-c.y, player.x-c.x);
+      c.speed = c.maxSpeed*1.3;
+      if(dPlayer < 30 && c.attackCd<=0){
+        player.health = Math.max(0, player.health - (16+rand()*10));
+        c.attackCd = 1.4;
+        addFeed('🐊 A crocodile lunges from the water!');
+        if(player.health<=0) handlePlayerDefeated(true);
+        c.state = 'lurk'; c.cooldownT = 12+rand()*6;
+      }
+    } else {
+      c.wanderT -= dt;
+      if(c.wanderT<=0){
+        c.wanderT = 3+rand()*4;
+        let nx,ny,tries=0;
+        do{ nx=c.lurkX+(rand()-0.5)*260; ny=c.lurkY+(rand()-0.5)*260; tries++; }
+        while(isLand(nx,ny) && tries<10);
+        if(!isLand(nx,ny)){ c.wx=nx; c.wy=ny; }
+      }
+      const dx=c.wx-c.x, dy=c.wy-c.y, dd=Math.hypot(dx,dy);
+      if(dd>4) c.angle = Math.atan2(dy,dx);
+      c.speed = c.maxSpeed*0.22;
+    }
+
+    const nx = c.x+Math.cos(c.angle)*c.speed*dt, ny = c.y+Math.sin(c.angle)*c.speed*dt;
+    if(!isLand(nx,ny)){ c.x=nx; c.y=ny; } // stays in the water, never crawls ashore
+    c.x = Math.max(20,Math.min(WORLD_W-20,c.x));
+    c.y = Math.max(20,Math.min(WORLD_H-20,c.y));
+
+    updateCrocSpine(c.spine, c.x, c.y);
+    updateCrocLegs(c.spine, c.legs, dt, Math.abs(c.speed));
+  }
+}
+
+function drawCrocodile(c){
+  const s = c.spine.map(p=>worldToScreen(p.x,p.y));
+  if(s[0].x<-100||s[0].x>canvas.width+100||s[0].y<-100||s[0].y>canvas.height+100) return;
+  const lurking = c.state!=='ambush';
+  ctx.globalAlpha = lurking ? 0.55 : 1;
+
+  // legs (paddles)
+  for(const leg of c.legs){
+    const sh=worldToScreen(leg.shoulder.x,leg.shoulder.y), kn=worldToScreen(leg.knee.x,leg.knee.y), ft=worldToScreen(leg.foot.x,leg.foot.y);
+    ctx.strokeStyle='#2e3a28'; ctx.lineWidth=5; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(sh.x,sh.y); ctx.lineTo(kn.x,kn.y); ctx.stroke();
+    ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(kn.x,kn.y); ctx.lineTo(ft.x,ft.y); ctx.stroke();
+    const toeAng = Math.atan2(ft.y-kn.y, ft.x-kn.x);
+    ctx.strokeStyle='#232c1f'; ctx.lineWidth=2;
+    for(let t=-1;t<=1;t++){
+      ctx.beginPath(); ctx.moveTo(ft.x,ft.y);
+      ctx.lineTo(ft.x+Math.cos(toeAng+t*0.5)*6, ft.y+Math.sin(toeAng+t*0.5)*6);
+      ctx.stroke();
+    }
+  }
+
+  // body — smooth closed spine-offset silhouette, same technique as the dragon rig
+  const left=[], right=[];
+  for(let i=0;i<CROC_SPINE_N;i++){
+    const ang = crocSpineAngle(c.spine, i);
+    const nx=-Math.sin(ang), ny=Math.cos(ang);
+    const w = CROC_WIDTHS[i];
+    left.push({x:s[i].x+nx*w, y:s[i].y+ny*w});
+    right.push({x:s[i].x-nx*w, y:s[i].y-ny*w});
+  }
+  const outline = left.concat(right.slice().reverse());
+  ctx.beginPath();
+  const n=outline.length;
+  const start={x:(outline[0].x+outline[n-1].x)/2,y:(outline[0].y+outline[n-1].y)/2};
+  ctx.moveTo(start.x,start.y);
+  for(let i=0;i<n;i++){ const cur=outline[i], next=outline[(i+1)%n]; const mid={x:(cur.x+next.x)/2,y:(cur.y+next.y)/2}; ctx.quadraticCurveTo(cur.x,cur.y,mid.x,mid.y); }
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(s[0].x,s[0].y,s[CROC_SPINE_N-1].x,s[CROC_SPINE_N-1].y);
+  grad.addColorStop(0,'#4a5a3a'); grad.addColorStop(0.5,'#3a4630'); grad.addColorStop(1,'#26301f');
+  ctx.fillStyle=grad; ctx.fill();
+  ctx.strokeStyle='rgba(10,12,8,0.6)'; ctx.lineWidth=1.3; ctx.stroke();
+
+  // dorsal scutes — the jagged ridge along a crocodile's back
+  ctx.fillStyle='#232c1c';
+  for(let i=1;i<CROC_SPINE_N-1;i++){
+    const ang=crocSpineAngle(c.spine,i);
+    const w=CROC_WIDTHS[i]*0.35;
+    ctx.save(); ctx.translate(s[i].x,s[i].y); ctx.rotate(ang+Math.PI/2);
+    ctx.beginPath(); ctx.moveTo(-w*0.5,0); ctx.lineTo(0,-w*1.4); ctx.lineTo(w*0.5,0); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  // head — flat wide snout, periscope eyes on top, nostril bumps
+  const headAng = crocSpineAngle(c.spine, 0);
+  const hx=s[0].x, hy=s[0].y;
+  ctx.strokeStyle='rgba(15,18,10,0.55)'; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.moveTo(hx+Math.cos(headAng)*14, hy+Math.sin(headAng)*14); ctx.lineTo(s[2].x, s[2].y); ctx.stroke();
+  for(const side of [-1,1]){
+    const nxp = hx+Math.cos(headAng+Math.PI/2*side)*2.5+Math.cos(headAng)*13;
+    const nyp = hy+Math.sin(headAng+Math.PI/2*side)*2.5+Math.sin(headAng)*13;
+    ctx.fillStyle='#1c2314'; ctx.beginPath(); ctx.arc(nxp,nyp,1.4,0,Math.PI*2); ctx.fill();
+  }
+  for(const side of [-1,1]){
+    const exp = hx+Math.cos(headAng+Math.PI/2*side)*5+Math.cos(headAng)*4;
+    const eyp = hy+Math.sin(headAng+Math.PI/2*side)*5+Math.sin(headAng)*4;
+    ctx.fillStyle='#161a10'; ctx.beginPath(); ctx.arc(exp,eyp,2.4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#c9a83a'; ctx.beginPath(); ctx.arc(exp,eyp,1,0,Math.PI*2); ctx.fill();
+  }
+  if(c.state==='ambush'){
+    ctx.fillStyle='#e8e2c8';
+    for(let t=-1;t<=1;t+=2){
+      const tx=hx+Math.cos(headAng)*15+Math.cos(headAng+Math.PI/2*t)*3;
+      const ty=hy+Math.sin(headAng)*15+Math.sin(headAng+Math.PI/2*t)*3;
+      ctx.beginPath(); ctx.moveTo(tx,ty);
+      ctx.lineTo(tx+Math.cos(headAng)*4,ty+Math.sin(headAng)*4);
+      ctx.lineTo(tx+Math.cos(headAng+0.3*t)*2,ty+Math.sin(headAng+0.3*t)*2);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function updatePrey(dt, inJungle){
+  const hx = spine[0].x, hy = spine[0].y;
+  let tracking = false;
+  for(let i=prey.length-1;i>=0;i--){
+    const p = prey[i]; const cfg = PREY_TYPES[p.type];
+    if(p.detectedT>0) p.detectedT -= dt;
+    if(p.flashT>0) p.flashT -= dt;
+    const d = Math.hypot(p.x-hx, p.y-hy);
+
+    if(p.venom>0){
+      tracking = true;
+      p.hp -= p.venom*dt*1.6;
+      p.venom = Math.max(0, p.venom-dt*0.9);
+      if(rand()<dt*1.5) scentParticles.push({x:p.x+(rand()-0.5)*20, y:p.y+(rand()-0.5)*20, life:6, strength:1});
+    }
+
+    let detectRadius = player.crouch ? 90 : 190;
+    if(inJungle) detectRadius *= 0.55;
+    if(player.isSwimming) detectRadius *= 0.7;
+    detectRadius *= 0.55 + 0.45*getDayNight(simTime).lightLevel;
+    detectRadius *= weatherStealthMult();
+    const seesPlayer = d < detectRadius && rand()<0.4;
+
+    if(p.state!=='fleeing' && (seesPlayer || (p.venom<=0 && d<cfg.radius+22))){
+      if(rand()<dt*3){
+        p.state='fleeing';
+        // herd alarm — nearby herd-mates flee too, safety in numbers means they alert each other
+        if(p.herd){
+          for(const q of prey){
+            if(q!==p && q.herd===p.herd && q.state!=='fleeing'){
+              if(Math.hypot(q.x-p.x,q.y-p.y) < 180) q.state='fleeing';
+            }
+          }
+        }
+      }
+    }
+
+    if(p.state==='fleeing'){
+      const away = Math.atan2(p.y-hy, p.x-hx);
+      const spd = cfg.speed*p.speedMult*(p.venom>0?0.35+0.65*(p.hp/p.maxHp):1);
+      let moved = false;
+      for(const offset of [0, 0.4,-0.4, 0.8,-0.8, 1.3,-1.3, 1.8,-1.8, 2.4,-2.4]){
+        const testAngle = away+offset;
+        const tx = p.x+Math.cos(testAngle)*spd*dt, ty = p.y+Math.sin(testAngle)*spd*dt;
+        if(isLand(tx,ty)){ p.angle=testAngle; p.x=tx; p.y=ty; moved=true; break; }
+      }
+      if(!moved) p.angle = away; // cornered against the shoreline — hold ground rather than swim off
+      if(d>420 && rand()<dt*0.6) p.state='wander';
+    } else {
+      p.wanderT -= dt;
+      if(p.wanderT<=0){
+        p.wanderT = 2+rand()*3;
+        let nx,ny,tries=0;
+        do{
+          if(p.herd){
+            const cx = p.herd.baseX + Math.sin(simTime*0.05+p.herd.seed)*70;
+            const cy = p.herd.baseY + Math.cos(simTime*0.04+p.herd.seed)*70;
+            nx = cx+(rand()-0.5)*120; ny = cy+(rand()-0.5)*120;
+          } else { nx = p.x+(rand()-0.5)*160; ny = p.y+(rand()-0.5)*160; }
+          tries++;
+        } while(!isLand(nx,ny) && tries<8);
+        if(isLand(nx,ny)){ p.wx = nx; p.wy = ny; }
+      }
+      const dx=p.wx-p.x, dy=p.wy-p.y, dd=Math.hypot(dx,dy);
+      if(dd>4){ p.angle = Math.atan2(dy,dx);
+        const spd = cfg.speed*p.speedMult*0.28*(p.venom>0?(p.hp/p.maxHp):1);
+        p.x += Math.cos(p.angle)*spd*dt; p.y += Math.sin(p.angle)*spd*dt; }
+    }
+    p.x = Math.max(20,Math.min(WORLD_W-20,p.x));
+    p.y = Math.max(20,Math.min(WORLD_H-20,p.y));
+
+    if(p.hp<=0){
+      if(p.isTrophy){
+        const isNew = saveTrophyDefeated(p.trophyName);
+        addFeed(`🏆 Legendary kill: ${p.trophyName}! +${p.scoreOverride}${isNew?' (New Trophy!)':''}`);
+        score += p.scoreOverride; kills++;
+      } else {
+        addFeed(`Brought down a ${cfg.label}! +${cfg.score}`);
+        score += cfg.score; kills++;
+      }
+      updateHUDTexts();
+      prey.splice(i,1);
+      if(!p.isTrophy){
+        const isl = ISLANDS[Math.floor(rand()*ISLANDS.length)];
+        const canLive = (p.type==='buffalo') ? mainIsland : isl;
+        setTimeout(()=>{ const pt=randomPointOnIsland(canLive); spawnPrey(p.type, pt.x, pt.y); }, 4000+rand()*4000);
+      }
+    }
+  }
+  document.getElementById('trackBanner').style.display = tracking ? 'block':'none';
+
+  for(let i=scentParticles.length-1;i>=0;i--){
+    scentParticles[i].life -= dt;
+    if(scentParticles[i].life<=0) scentParticles.splice(i,1);
+  }
+}
+
+function tryBite(){
+  player.jawOpen = 0.32;
+  const hx = spine[0].x, hy = spine[0].y;
+  const ang = spineAngle(0);
+  let bit = false;
+  for(const p of prey){
+    const d = Math.hypot(p.x-hx, p.y-hy);
+    if(d < PREY_TYPES[p.type].radius + 26*player.sizeScale){
+      const toP = Math.atan2(p.y-hy, p.x-hx);
+      let diff = Math.abs(((toP-ang+Math.PI*3)%(Math.PI*2))-Math.PI);
+      if(diff < 1.0){
+        bit = true; p.flashT = 0.2;
+        const cfg = PREY_TYPES[p.type];
+        const isAmbush = player.crouch && p.state==='wander';
+        if(isAmbush){ spawnHitBurst(p.x,p.y); }
+        if(cfg.direct){
+          p.hp -= (14 + rand()*6) * (isAmbush?2:1);
+          if(isAmbush) addFeed(`⚡ Ambush! Critical bite on the ${cfg.label}!`);
+          else if(rand()<cfg.danger){ player.health = Math.max(0, player.health - (6+rand()*6)); addFeed(`The ${cfg.label} fought back!`); if(player.health<=0) handlePlayerDefeated(false); }
+        } else {
+          if(isAmbush){
+            p.venom = Math.min(3, p.venom+1.5);
+            p.state='fleeing';
+            addFeed(`⚡ Ambush! Extra venom injected into the ${cfg.label}, no charge used.`);
+          } else if(player.venomCharges>0){
+            player.venomCharges -= 1;
+            p.venom = Math.min(3, p.venom+1);
+            p.state='fleeing';
+            addFeed(`Venom injected into the ${cfg.label}. Track the scent trail.`);
+          } else {
+            addFeed(`No venom left to inject — let it regenerate.`);
+          }
+        }
+        updateHUDTexts();
+        break;
+      }
+    }
+  }
+  if(!bit){
+    for(const r of rivals){
+      if(!r.alive) continue;
+      const d = Math.hypot(r.x-hx, r.y-hy);
+      if(d < 34*Math.max(player.sizeScale,r.sizeScale)){
+        const toR = Math.atan2(r.y-hy, r.x-hx);
+        let diff = Math.abs(((toR-ang+Math.PI*3)%(Math.PI*2))-Math.PI);
+        if(diff < 1.0){
+          bit = true; r.flashT = 0.2;
+          const isAmbush = player.crouch && r.state==='wander';
+          if(isAmbush) spawnHitBurst(r.x,r.y);
+          r.hp -= (16+rand()*8) * (isAmbush?2:1);
+          player.health = Math.max(0, player.health - (3+rand()*4));
+          if(player.health<=0) handlePlayerDefeated(false);
+          if(r.hp<=0){
+            r.alive=false; r.respawnT = 40+rand()*20;
+            const bonus = 150 + Math.round(100*(r.sizeScale-1));
+            score += bonus; kills++; updateHUDTexts();
+            addFeed(isAmbush ? `⚡ Ambush takedown of a rival dragon! +${bonus}` : `Drove off a rival Komodo dragon! +${bonus}`);
+          } else {
+            addFeed(isAmbush ? '⚡ Ambush! Critical bite on the rival dragon!' : 'You bit the rival dragon!');
+          }
+          break;
+        }
+      }
+    }
+  }
+  if(!bit){
+    // small stamina cost for a missed lunge
+    player.stamina = Math.max(0, player.stamina-3);
+  }
+}
+
+// ---------- FEED / SCORE ----------
+let score = 0, kills = 0;
+function loadHighScore(){ try{ return parseInt(localStorage.getItem('komodo_highscore')||'0',10) || 0; }catch(e){ return 0; } }
+function saveHighScore(v){ try{ localStorage.setItem('komodo_highscore', String(v)); }catch(e){ /* storage unavailable */ } }
+let highScore = loadHighScore();
+{ const el=document.getElementById('highScoreText'); if(el) el.textContent = 'Best: '+highScore; }
+
+let deathFlashT = 0;
+function handlePlayerDefeated(wasEaten){
+  const penalty = Math.round(score*0.12);
+  score = Math.max(0, score-penalty);
+  updateHUDTexts();
+  // drag the dragon to safety on Main Island, well clear of any rival
+  let pt, tries=0;
+  do { pt = randomPointOnIsland(mainIsland); tries++; }
+  while(rivals.some(r=>r.alive && Math.hypot(r.x-pt.x,r.y-pt.y)<450) && tries<30);
+  player.x = pt.x; player.y = pt.y;
+  for(const p of spine){ p.x=pt.x; p.y=pt.y; }
+  for(const l of legs){ l.foot.x=pt.x; l.foot.y=pt.y; }
+  player.health = player.maxHealth*0.45;
+  player.stamina = 60;
+  deathFlashT = 1.2;
+  addFeed(wasEaten ? '🩸 You barely escaped becoming a meal — dragged yourself to safety.' : '💥 You collapsed from your wounds and had to retreat.');
+}
+function addFeed(text){
+  const el = document.createElement('div');
+  el.textContent = text;
+  const feed = document.getElementById('feed');
+  feed.appendChild(el);
+  setTimeout(()=>el.remove(), 4000);
+}
+function updateHUDTexts(){
+  document.getElementById('score').textContent = score;
+  document.getElementById('kills').textContent = kills + ' taken down';
+}
+
+// ---------- MAIN LOOP ----------
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now-last)/1000);
+  last = now;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+function update(dt){
+  simTime += dt;
+  const dn = getDayNight(simTime);
+  updateWeather(dt);
+
+  // growth — the dragon physically grows as score climbs
+  const newStage = getStage(score);
+  if(newStage!==player.stage){
+    const grew = newStage.scale>player.stage.scale;
+    player.stage = newStage; player.sizeScale = newStage.scale;
+    player.maxHealth = newStage.maxHp;
+    if(grew){ player.health = player.maxHealth; addFeed(`🦎 Grew into ${newStage.name}!`); }
+    document.getElementById('stageText').textContent = newStage.name;
+    if(newStage.name==='Apex Predator') unlockEndgameIsland();
+  }
+
+  // direct directional movement — dragon smoothly faces whichever way you press
+  let moveX = 0, moveY = 0;
+  if(keys['KeyW']||keys['ArrowUp']) moveY -= 1;
+  if(keys['KeyS']||keys['ArrowDown']) moveY += 1;
+  if(keys['KeyA']||keys['ArrowLeft']) moveX -= 1;
+  if(keys['KeyD']||keys['ArrowRight']) moveX += 1;
+  if(touchInput.joyActive){ moveX = touchInput.joyX; moveY = touchInput.joyY; }
+  const hasInput = moveX!==0 || moveY!==0;
+
+  if(hasInput){
+    const len = Math.hypot(moveX,moveY);
+    moveX/=len; moveY/=len;
+    const desiredAngle = Math.atan2(moveY,moveX);
+    let diff = desiredAngle - player.angle;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // shortest turn direction
+    const turnSpeed = 6.5; // snappy, easy-to-control turning
+    player.angle += Math.max(-turnSpeed*dt, Math.min(turnSpeed*dt, diff));
+  }
+
+  const crouchKey = !!keys['ControlLeft'] || touchInput.crouch;
+  player.crouch = crouchKey || !hasInput;
+
+  player.isSwimming = !!inWater(player.x, player.y) || isOcean(player.x, player.y);
+  const zone = getZoneAt(player.x, player.y);
+  const inJungle = zone && zone.type==='jungle';
+
+  const sprinting = ((keys['ShiftLeft']||keys['ShiftRight']) || touchInput.sprint) && player.stamina>1 && hasInput;
+  let speedMult = sprinting ? player.sprintMult : (crouchKey ? 0.45 : 1);
+  if(player.isSwimming) speedMult *= sprinting ? 0.85 : 0.75;
+  if(inJungle && !player.isSwimming) speedMult *= 0.8;
+  speedMult *= 0.85 + 0.15*dn.lightLevel; // sluggish, cold-blooded at night
+  speedMult *= weatherSpeedMult();
+  let targetSpeed = hasInput ? player.maxSpeed*speedMult : 0;
+  player.speed += (targetSpeed-player.speed)*Math.min(1,dt*7);
+
+  if(sprinting) player.stamina = Math.max(0, player.stamina - dt*32);
+  else player.stamina = Math.min(100, player.stamina + dt*14);
+
+  player.venomRegen += dt;
+  if(player.venomRegen>7 && player.venomCharges<3){ player.venomCharges++; player.venomRegen=0; }
+
+  player.x += Math.cos(player.angle)*player.speed*dt;
+  player.y += Math.sin(player.angle)*player.speed*dt;
+  player.x = Math.max(20,Math.min(WORLD_W-20,player.x));
+  player.y = Math.max(20,Math.min(WORLD_H-20,player.y));
+
+  if(player.tongueActive>0) player.tongueActive -= dt;
+  if(player.jawOpen>0) player.jawOpen = Math.max(0, player.jawOpen-dt);
+
+  // idle breathing — slow when moving, more pronounced when still
+  player.breathPhase += dt * (hasInput ? 0.6 : 2.1);
+
+  // basking — resting near a sun-warmed rock speeds up recovery (needs real sunlight)
+  player.basking = !!onBaskingRock(player.x, player.y) && Math.abs(player.speed) < 8;
+  document.getElementById('baskingBanner').style.display = player.basking ? 'block' : 'none';
+  if(player.basking){
+    const sunFactor = 0.15 + 0.85*dn.lightLevel;
+    player.stamina = Math.min(100, player.stamina + dt*36*sunFactor);
+    player.health = Math.min(player.maxHealth, player.health + dt*7*sunFactor);
+  }
+
+  // swim ripples
+  if(player.isSwimming && Math.abs(player.speed)>5 && rand()<dt*10){
+    ripples.push({x:player.x+(rand()-0.5)*10, y:player.y+(rand()-0.5)*10, life:1.1, maxLife:1.1});
+  }
+  for(let i=ripples.length-1;i>=0;i--){ ripples[i].life -= dt; if(ripples[i].life<=0) ripples.splice(i,1); }
+  updateHitBursts(dt);
+  if(deathFlashT>0) deathFlashT = Math.max(0, deathFlashT-dt);
+
+  updateSpine();
+  updateLegs(dt, Math.abs(player.speed), player.isSwimming);
+  updatePrey(dt, inJungle);
+  updateTrophySpawn(dt);
+  updateRivals(dt);
+  updateCrocodiles(dt);
+
+  cam.x += (player.x-cam.x)*Math.min(1,dt*4);
+  cam.y += (player.y-cam.y)*Math.min(1,dt*4);
+
+  player.health = Math.min(player.maxHealth, player.health + dt*0.6);
+  document.querySelector('#health .bar-fill').style.width = (player.health/player.maxHealth*100)+'%';
+  document.querySelector('#stamina .bar-fill').style.width = player.stamina+'%';
+  document.querySelector('#venom .bar-fill').style.width = (player.venomCharges/3*100)+'%';
+  document.getElementById('dayPhaseText').textContent = dn.phaseIcon + ' ' + dn.phaseName;
+  document.getElementById('weatherText').textContent = weather.icon + ' ' + (weather.type==='clear'?'Clear':weather.type[0].toUpperCase()+weather.type.slice(1));
+
+  if(score>highScore){ highScore=score; saveHighScore(highScore); document.getElementById('highScoreText').textContent = 'Best: '+highScore; }
+}
+
+// ---------- RENDER ----------
+function worldToScreen(x,y){ return { x: x-cam.x+canvas.width/2, y: y-cam.y+canvas.height/2 }; }
+
+function render(){
+  // ocean base
+  const oceanGrad = ctx.createLinearGradient(0,0,0,canvas.height);
+  oceanGrad.addColorStop(0,'#2f5f6b'); oceanGrad.addColorStop(1,'#1c3e46');
+  ctx.fillStyle = oceanGrad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  // gentle wave texture
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth=1;
+  const waveOffX = -((cam.x*0.4)%60), waveOffY = -((cam.y*0.4+simTime*14)%40);
+  for(let y=waveOffY; y<canvas.height; y+=40){
+    ctx.beginPath();
+    for(let x=waveOffX-40; x<canvas.width+40; x+=60){ ctx.moveTo(x,y); ctx.lineTo(x+30,y); }
+    ctx.stroke();
+  }
+
+  // islands (landmasses)
+  for(const isl of ISLANDS){
+    const bb = isl.bbox;
+    const s0 = worldToScreen(bb.minX,bb.minY), s1 = worldToScreen(bb.maxX,bb.maxY);
+    if(s1.x<0||s0.x>canvas.width||s1.y<0||s0.y>canvas.height) continue;
+    ctx.fillStyle = isl.groundColor;
+    for(const b of isl.blobs){
+      const s = worldToScreen(b.x,b.y);
+      if(s.x<-b.r-40||s.x>canvas.width+b.r+40||s.y<-b.r-40||s.y>canvas.height+b.r+40) continue;
+      ctx.beginPath(); ctx.arc(s.x,s.y,b.r,0,Math.PI*2); ctx.fill();
+    }
+  }
+
+  // subtle ground texture grid (reads over both land and shallow water fine)
+  ctx.strokeStyle = 'rgba(0,0,0,0.03)';
+  const gridSize = 80;
+  const offX = -((cam.x)%gridSize), offY = -((cam.y)%gridSize);
+  for(let x=offX; x<canvas.width; x+=gridSize){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+  for(let y=offY; y<canvas.height; y+=gridSize){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+
+  // terrain zone tints (whole-island zones skip the tint — the biome ground color already conveys it)
+  for(const z of zones){
+    if(z.wholeIsland) continue;
+    const s = worldToScreen(z.x,z.y);
+    if(s.x<-z.r||s.x>canvas.width+z.r||s.y<-z.r||s.y>canvas.height+z.r) continue;
+    const grad = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,z.r);
+    if(z.type==='jungle'){
+      grad.addColorStop(0,'rgba(35,60,30,0.42)'); grad.addColorStop(0.75,'rgba(35,60,30,0.28)'); grad.addColorStop(1,'rgba(35,60,30,0)');
+    } else {
+      grad.addColorStop(0,'rgba(70,45,35,0.4)'); grad.addColorStop(0.75,'rgba(70,45,35,0.24)'); grad.addColorStop(1,'rgba(70,45,35,0)');
+    }
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(s.x,s.y,z.r,0,Math.PI*2); ctx.fill();
+  }
+
+  // basking rocks
+  for(const b of baskingRocks){
+    const s = worldToScreen(b.x,b.y);
+    if(s.x<-b.glowR||s.x>canvas.width+b.glowR||s.y<-b.glowR||s.y>canvas.height+b.glowR) continue;
+    const near = Math.hypot(player.x-b.x, player.y-b.y) < b.glowR;
+    const glow = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,b.glowR);
+    glow.addColorStop(0, near ? 'rgba(255,190,90,0.22)' : 'rgba(255,190,90,0.10)');
+    glow.addColorStop(1,'rgba(255,190,90,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(s.x,s.y,b.glowR,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#a89578';
+    ctx.beginPath(); ctx.ellipse(s.x,s.y,b.r,b.r*0.68,0.3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath(); ctx.ellipse(s.x-b.r*0.2,s.y-b.r*0.15,b.r*0.55,b.r*0.32,0.3,0,Math.PI*2); ctx.fill();
+    // heat shimmer
+    ctx.strokeStyle = `rgba(255,220,160,${0.12+Math.sin(simTime*2)*0.05})`;
+    ctx.lineWidth=1.2;
+    for(let i=0;i<2;i++){
+      ctx.beginPath();
+      ctx.moveTo(s.x-b.r*0.5+i*b.r*0.5, s.y-b.r*1.1+Math.sin(simTime*3+i)*3);
+      ctx.quadraticCurveTo(s.x-b.r*0.3+i*b.r*0.5, s.y-b.r*1.7, s.x-b.r*0.5+i*b.r*0.5+3, s.y-b.r*2.2);
+      ctx.stroke();
+    }
+  }
+
+  // waterholes
+  for(const w of waterholes){
+    const s = worldToScreen(w.x,w.y);
+    if(s.x<-w.r||s.x>canvas.width+w.r||s.y<-w.r||s.y>canvas.height+w.r) continue;
+    const grad = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,w.r);
+    grad.addColorStop(0,'#5a7a6e'); grad.addColorStop(1,'#3f5a52');
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.ellipse(s.x,s.y,w.r,w.r*0.7,0,0,Math.PI*2); ctx.fill();
+    // gentle shimmer lines
+    ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=1;
+    for(let i=0;i<3;i++){
+      const yy = s.y - w.r*0.5 + i*w.r*0.5 + Math.sin(simTime*1.2+i)*4;
+      ctx.beginPath(); ctx.moveTo(s.x-w.r*0.6, yy); ctx.lineTo(s.x+w.r*0.6, yy); ctx.stroke();
+    }
+  }
+
+  // swim ripples
+  for(const r of ripples){
+    const s = worldToScreen(r.x,r.y);
+    const t = 1-(r.life/r.maxLife);
+    ctx.strokeStyle = `rgba(230,245,240,${(1-t)*0.5})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(s.x,s.y, 4+t*22, 0, Math.PI*2); ctx.stroke();
+  }
+
+  // decor
+  for(const d of decor){
+    const s = worldToScreen(d.x,d.y);
+    if(s.x<-40||s.x>canvas.width+40||s.y<-40||s.y>canvas.height+40) continue;
+    ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(d.rot);
+    if(d.type==='grass'){
+      ctx.strokeStyle = `rgba(${90+d.tone*40},${110+d.tone*40},50,0.8)`;
+      ctx.lineWidth=2;
+      for(let i=0;i<4;i++){ ctx.beginPath(); ctx.moveTo(i*3-5,0); ctx.quadraticCurveTo(i*3-5+ (i%2?4:-4), -d.size*0.6, i*3-5+2, -d.size); ctx.stroke(); }
+    } else if(d.type==='rock'){
+      ctx.fillStyle = `rgb(${120+d.tone*30},${112+d.tone*30},${100+d.tone*30})`;
+      ctx.beginPath(); ctx.ellipse(0,0,d.size,d.size*0.72,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(-d.size*0.2,d.size*0.15,d.size*0.6,d.size*0.4,0,0,Math.PI*2); ctx.fill();
+    } else {
+      ctx.strokeStyle='#5b4a30'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,-d.size*2); ctx.stroke();
+      ctx.fillStyle='#3f6b3a';
+      for(let i=0;i<5;i++){ const a=i/5*Math.PI*2; ctx.beginPath(); ctx.ellipse(Math.cos(a)*d.size*0.8, -d.size*2+Math.sin(a)*d.size*0.5, d.size*0.9,d.size*0.4,a,0,Math.PI*2); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+
+  // scent particles
+  for(const p of scentParticles){
+    const s = worldToScreen(p.x,p.y);
+    ctx.fillStyle = `rgba(160,220,190,${Math.min(1,p.life/6)*0.55})`;
+    ctx.beginPath(); ctx.arc(s.x,s.y,3+((6-p.life)*0.6),0,Math.PI*2); ctx.fill();
+  }
+
+  // crocodiles (ocean hazard)
+  for(const c of crocodiles) drawCrocodile(c);
+
+  // rival dragons
+  for(const r of rivals) if(r.alive) drawRival(r);
+
+  // prey
+  for(const p of prey) drawPrey(p);
+
+  // player komodo dragon
+  drawDragon();
+
+  // ambush hit bursts
+  for(const b of hitBursts){
+    const s = worldToScreen(b.x,b.y);
+    const t = 1-(b.life/b.maxLife);
+    const bx = s.x+Math.cos(b.angle)*b.dist*t, by = s.y+Math.sin(b.angle)*b.dist*t;
+    ctx.strokeStyle = `rgba(255,225,120,${(1-t)*0.9})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(bx,by); ctx.stroke();
+  }
+
+  // tongue-flick pulse ring
+  if(player.tongueActive>0){
+    const s = worldToScreen(spine[0].x, spine[0].y);
+    const t = 1-(player.tongueActive/0.45);
+    ctx.strokeStyle = `rgba(180,255,220,${1-t})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(s.x,s.y, 40+t*260, 0, Math.PI*2); ctx.stroke();
+  }
+
+  // day/night tint overlay
+  const dn = getDayNight(simTime);
+  if(dn.alpha>0.01){
+    ctx.fillStyle = `rgba(${dn.color[0]},${dn.color[1]},${dn.color[2]},${dn.alpha})`;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+  }
+
+  // weather overlay + rain
+  if(weather.type!=='clear'){
+    ctx.fillStyle = weather.type==='storm' ? 'rgba(30,34,42,0.28)' : 'rgba(40,46,54,0.16)';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.strokeStyle = weather.type==='storm' ? 'rgba(200,210,225,0.45)' : 'rgba(200,210,225,0.3)';
+    ctx.lineWidth = 1.3;
+    for(const d of raindrops){
+      ctx.beginPath(); ctx.moveTo(d.x,d.y); ctx.lineTo(d.x-d.len*0.18, d.y-d.len); ctx.stroke();
+    }
+    if(weather.type==='storm' && weather.lightningT>0.1){
+      ctx.fillStyle = `rgba(220,230,255,${weather.lightningT*0.9})`;
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
+  }
+
+  // defeat flash
+  if(deathFlashT>0){
+    ctx.fillStyle = `rgba(160,20,20,${deathFlashT*0.45})`;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+  }
+
+  drawMinimap();
+}
+
+function drawPrey(p){
+  const cfg = PREY_TYPES[p.type];
+  const s = worldToScreen(p.x,p.y);
+  if(s.x<-60||s.x>canvas.width+60||s.y<-60||s.y>canvas.height+60) return;
+  ctx.save();
+  ctx.translate(s.x,s.y);
+  ctx.rotate(p.angle);
+  // shadow
+  ctx.fillStyle='rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0,4,cfg.radius*1.1,cfg.radius*0.6,0,0,Math.PI*2); ctx.fill();
+  // legs (simple)
+  ctx.strokeStyle = cfg.dark; ctx.lineWidth = 3;
+  const legPhase = (p.x+p.y)*0.15;
+  for(let i=0;i<4;i++){
+    const lx = (i<2? cfg.radius*0.5 : -cfg.radius*0.5);
+    const ly = (i%2===0? cfg.radius*0.55 : -cfg.radius*0.55);
+    const swing = Math.sin(legPhase + i*Math.PI/2 + performance.now()*0.01*(p.state==='fleeing'?2.2:0.8))*4;
+    ctx.beginPath(); ctx.moveTo(lx,ly); ctx.lineTo(lx+swing*0.3, ly+8+Math.abs(swing)); ctx.stroke();
+  }
+  // body
+  ctx.fillStyle = p.flashT>0 ? '#e8d97a' : cfg.color;
+  ctx.beginPath(); ctx.ellipse(0,0,cfg.radius,cfg.radius*0.62,0,0,Math.PI*2); ctx.fill();
+  // head
+  ctx.beginPath(); ctx.ellipse(cfg.radius*0.9,0,cfg.radius*0.4,cfg.radius*0.32,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // health bar if damaged or venomed
+  if(p.hp<p.maxHp || p.venom>0){
+    ctx.save();
+    ctx.translate(s.x, s.y - cfg.radius - 14);
+    ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(-18,-4,36,6);
+    ctx.fillStyle = p.venom>0 ? '#4fd6b0' : '#c94b4b';
+    ctx.fillRect(-18,-4,36*Math.max(0,p.hp/p.maxHp),6);
+    ctx.restore();
+  }
+  if(p.detectedT>0){
+    ctx.strokeStyle = 'rgba(255,230,150,0.8)';
+    ctx.beginPath(); ctx.arc(s.x,s.y, cfg.radius+10+Math.sin(performance.now()*0.008)*2, 0, Math.PI*2); ctx.stroke();
+  }
+  if(p.isTrophy){
+    ctx.strokeStyle = `rgba(255,205,80,${0.7+Math.sin(simTime*3)*0.25})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(s.x,s.y, cfg.radius+16, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = '#ffd88a';
+    ctx.font = '12px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 4;
+    ctx.fillText(p.trophyName, s.x, s.y - cfg.radius - 22);
+    ctx.shadowBlur = 0;
+  }
+}
+
+const PLAYER_PALETTE = {
+  gradA:'#8f886c', gradB:'#6f6a52', gradC:'#48453380',
+  legColor:'#5c5642', toeColor:'#40392a',
+  shadeDark:'rgba(20,18,12,0.32)', shadeLight:'rgba(255,248,220,0.10)',
+  mottleColor:'rgba(40,36,24,0.22)', bandColor:'rgba(30,26,16,0.28)',
+  outlineColor:'rgba(30,28,20,0.55)', ridgeColor:'rgba(18,16,10,0.35)',
+  jawLineColor:'rgba(25,22,14,0.4)', browColor:'rgba(20,18,12,0.45)',
+  earColor:'rgba(20,18,12,0.5)', eyeColor:'#1a1712',
+  eyeHighlight:'rgba(255,255,255,0.35)', nostrilColor:'#241f16',
+  tongueColor:'#c94b6a', scaleBase: 30,
+};
+const RIVAL_PALETTE = {
+  gradA:'#4a473c', gradB:'#302e26', gradC:'#1a181480',
+  legColor:'#312e25', toeColor:'#1c1a14',
+  shadeDark:'rgba(8,7,5,0.42)', shadeLight:'rgba(190,185,160,0.07)',
+  mottleColor:'rgba(12,10,6,0.3)', bandColor:'rgba(8,7,4,0.34)',
+  outlineColor:'rgba(8,7,5,0.65)', ridgeColor:'rgba(5,4,3,0.42)',
+  jawLineColor:'rgba(8,7,5,0.5)', browColor:'rgba(5,4,3,0.5)',
+  earColor:'rgba(5,4,3,0.55)', eyeColor:'#0c0a08',
+  eyeHighlight:'rgba(255,255,255,0.22)', nostrilColor:'#0e0c09',
+  tongueColor:'#c94b6a', scaleBase: 8,
+};
+
+// shared full-body renderer — used for both the player and rival dragons
+function drawMinimap(){
+  const mc = minimapCtx, W = minimapCanvas.width, H = minimapCanvas.height;
+  const sx = W/WORLD_W, sy = H/WORLD_H;
+  mc.clearRect(0,0,W,H);
+  mc.fillStyle = '#1c3e46';
+  mc.fillRect(0,0,W,H);
+
+  // islands
+  for(const isl of ISLANDS){
+    mc.fillStyle = isl.groundColor;
+    for(const b of isl.blobs){ mc.beginPath(); mc.arc(b.x*sx, b.y*sy, b.r*sx, 0, Math.PI*2); mc.fill(); }
+  }
+
+  // local zones (skip whole-island ones — biome color already shows those)
+  for(const z of zones){
+    if(z.wholeIsland) continue;
+    mc.fillStyle = z.type==='jungle' ? 'rgba(45,75,35,0.6)' : 'rgba(80,50,38,0.6)';
+    mc.beginPath(); mc.arc(z.x*sx, z.y*sy, z.r*sx, 0, Math.PI*2); mc.fill();
+  }
+  // water
+  mc.fillStyle = 'rgba(70,105,95,0.75)';
+  for(const w of waterholes){ mc.beginPath(); mc.arc(w.x*sx, w.y*sy, w.r*sx, 0, Math.PI*2); mc.fill(); }
+  // basking rocks
+  mc.fillStyle = '#e0a24a';
+  for(const b of baskingRocks){ mc.beginPath(); mc.arc(b.x*sx, b.y*sy, 2, 0, Math.PI*2); mc.fill(); }
+  // prey
+  for(const p of prey){
+    mc.fillStyle = p.venom>0 ? '#4fd6b0' : (p.type==='buffalo' ? '#8a7a55' : (p.type==='boar' ? '#5a4632' : '#b89a68'));
+    mc.beginPath(); mc.arc(p.x*sx, p.y*sy, p.type==='buffalo'?2.4:1.6, 0, Math.PI*2); mc.fill();
+  }
+  // rivals
+  for(const r of rivals){
+    if(!r.alive) continue;
+    mc.fillStyle = r.state==='confront' ? '#e0442f' : '#8a6a55';
+    mc.beginPath(); mc.arc(r.x*sx, r.y*sy, 2.2, 0, Math.PI*2); mc.fill();
+  }
+  // crocodiles
+  for(const c of crocodiles){
+    mc.fillStyle = c.state==='ambush' ? '#e0442f' : '#3a4630';
+    mc.beginPath(); mc.arc(c.x*sx, c.y*sy, 1.8, 0, Math.PI*2); mc.fill();
+  }
+  // player
+  mc.save();
+  mc.translate(player.x*sx, player.y*sy);
+  mc.rotate(player.angle);
+  mc.fillStyle = '#fff3d6';
+  mc.beginPath(); mc.moveTo(4,0); mc.lineTo(-3,-3); mc.lineTo(-3,3); mc.closePath(); mc.fill();
+  mc.restore();
+
+  // camera viewport rectangle
+  const vw = canvas.width*sx, vh = canvas.height*sy;
+  mc.strokeStyle = 'rgba(255,255,255,0.5)'; mc.lineWidth=1;
+  mc.strokeRect(cam.x*sx - vw/2, cam.y*sy - vh/2, vw, vh);
+}
+
+function drawDragonBody(spineArr, legsArr, opts){
+  const s = spineArr.map(p=>worldToScreen(p.x,p.y));
+  const pal = opts.palette;
+  const sizeScale = opts.sizeScale||1;
+  const breathScale = (1 + Math.sin(opts.breathPhase) * 0.045) * sizeScale;
+
+  // tail wag while swimming — the tail does the propulsion, not the legs
+  const sVis = s.slice();
+  if(opts.isSwimming){
+    for(let i=10;i<SPINE_N;i++){
+      const ang = spineAngleFor(spineArr, i);
+      const nx = -Math.sin(ang), ny = Math.cos(ang);
+      const wag = Math.sin(simTime*6 - i*0.55) * (3+(i-9)*1.15) * sizeScale;
+      sVis[i] = {x: s[i].x+nx*wag, y: s[i].y+ny*wag};
+    }
+  }
+
+  // shadow
+  ctx.fillStyle='rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  for(let i=0;i<SPINE_N;i++){ if(i===0) ctx.moveTo(sVis[i].x, sVis[i].y+4); else ctx.lineTo(sVis[i].x, sVis[i].y+4); }
+  ctx.lineWidth = 24; ctx.lineCap='round'; ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.stroke();
+
+  // legs first (so body overlaps shoulder joints)
+  for(const leg of legsArr){
+    const sh = worldToScreen(leg.shoulder.x, leg.shoulder.y);
+    const kn = worldToScreen(leg.knee.x, leg.knee.y);
+    const ft = worldToScreen(leg.foot.x, leg.foot.y);
+    const lift = leg.lift||0;
+    const flexW = (leg.flex||0)*1.3;
+    ctx.strokeStyle = pal.legColor;
+    ctx.lineWidth = 6.5+flexW;
+    ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(kn.x, kn.y-lift); ctx.stroke();
+    ctx.lineWidth = 5+flexW*0.7;
+    ctx.beginPath(); ctx.moveTo(kn.x, kn.y-lift); ctx.lineTo(ft.x, ft.y-lift*0.4); ctx.stroke();
+    // toes
+    ctx.strokeStyle = pal.toeColor; ctx.lineWidth=2.5;
+    const toeAng = Math.atan2(ft.y-kn.y, ft.x-kn.x);
+    for(let t=-1;t<=1;t++){
+      ctx.beginPath();
+      ctx.moveTo(ft.x, ft.y-lift*0.4);
+      ctx.lineTo(ft.x+Math.cos(toeAng+t*0.5)*7, ft.y-lift*0.4+Math.sin(toeAng+t*0.5)*7);
+      ctx.stroke();
+    }
+  }
+
+  // body silhouette — smooth closed curve through left/right offset points
+  const left = [], right = [];
+  for(let i=0;i<SPINE_N;i++){
+    const ang = spineAngleFor(spineArr, i);
+    const nx = -Math.sin(ang), ny = Math.cos(ang);
+    const w = WIDTHS[i]*breathScale;
+    left.push({x: sVis[i].x + nx*w, y: sVis[i].y + ny*w});
+    right.push({x: sVis[i].x - nx*w, y: sVis[i].y - ny*w});
+  }
+  const outline = left.concat(right.slice().reverse());
+  ctx.beginPath();
+  {
+    const n = outline.length;
+    const start = {x:(outline[0].x+outline[n-1].x)/2, y:(outline[0].y+outline[n-1].y)/2};
+    ctx.moveTo(start.x, start.y);
+    for(let i=0;i<n;i++){
+      const cur = outline[i], next = outline[(i+1)%n];
+      const mid = {x:(cur.x+next.x)/2, y:(cur.y+next.y)/2};
+      ctx.quadraticCurveTo(cur.x, cur.y, mid.x, mid.y);
+    }
+    ctx.closePath();
+  }
+
+  const grad = ctx.createLinearGradient(sVis[0].x,sVis[0].y,sVis[SPINE_N-1].x,sVis[SPINE_N-1].y);
+  if(opts.flashActive){
+    grad.addColorStop(0,'#c9b06a'); grad.addColorStop(1,'#a68f4a');
+  } else {
+    grad.addColorStop(0,pal.gradA); grad.addColorStop(0.45,pal.gradB); grad.addColorStop(1,pal.gradC);
+  }
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = grad;
+  ctx.fillRect(sVis[0].x-260, sVis[0].y-260, 520, 520);
+
+  // volumetric shading: darker toward the flanks, lighter along the spine ridge (top-lit look)
+  for(let i=0;i<SPINE_N-1;i++){
+    const w = WIDTHS[i]*breathScale;
+    const gradW = ctx.createLinearGradient(left[i].x,left[i].y,right[i].x,right[i].y);
+    gradW.addColorStop(0,pal.shadeDark);
+    gradW.addColorStop(0.5,pal.shadeLight);
+    gradW.addColorStop(1,pal.shadeDark);
+    ctx.strokeStyle = gradW;
+    ctx.lineWidth = Math.max(1, w*2);
+    ctx.beginPath(); ctx.moveTo(sVis[i].x,sVis[i].y); ctx.lineTo(sVis[i+1].x,sVis[i+1].y); ctx.stroke();
+  }
+
+  // mottled base patches
+  ctx.fillStyle = pal.mottleColor;
+  for(let i=2;i<SPINE_N-1;i+=2){
+    const w = WIDTHS[i]*0.5*sizeScale;
+    ctx.beginPath(); ctx.ellipse(sVis[i].x, sVis[i].y, w*0.9, w*0.6, spineAngleFor(spineArr,i), 0, Math.PI*2); ctx.fill();
+  }
+
+  // faint tail banding
+  for(let i=10;i<SPINE_N;i++){
+    if(i%2!==0) continue;
+    const ang = spineAngleFor(spineArr, i);
+    const nx = -Math.sin(ang), ny = Math.cos(ang);
+    const w = WIDTHS[i]*sizeScale;
+    ctx.strokeStyle = pal.bandColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sVis[i].x+nx*w, sVis[i].y+ny*w);
+    ctx.lineTo(sVis[i].x-nx*w, sVis[i].y-ny*w);
+    ctx.stroke();
+  }
+
+  // scale texture — flows with the live spine deformation each frame
+  for(const sc of SCALES){
+    const i0 = Math.max(0,Math.min(SPINE_N-1,Math.floor(sc.t)));
+    const i1 = Math.min(SPINE_N-1, i0+1);
+    const f = sc.t-i0;
+    const pt = { x: spineArr[i0].x+(spineArr[i1].x-spineArr[i0].x)*f, y: spineArr[i0].y+(spineArr[i1].y-spineArr[i0].y)*f };
+    const w = (WIDTHS[i0]+(WIDTHS[i1]-WIDTHS[i0])*f)*breathScale;
+    const ang = spineAngleFor(spineArr, Math.round(sc.t));
+    const nx = -Math.sin(ang), ny = Math.cos(ang);
+    let wag = 0;
+    if(opts.isSwimming && sc.t>=10) wag = Math.sin(simTime*6 - sc.t*0.55) * (3+(sc.t-9)*1.15) * sizeScale;
+    const wx = pt.x + nx*(w*sc.lat + wag), wy = pt.y + ny*(w*sc.lat + wag);
+    const scr = worldToScreen(wx,wy);
+    const shade = pal.scaleBase + sc.tone*35;
+    ctx.fillStyle = `rgba(${shade+30},${shade+26},${shade+10},${0.22+sc.tone*0.18})`;
+    ctx.save();
+    ctx.translate(scr.x, scr.y); ctx.rotate(ang);
+    ctx.beginPath(); ctx.ellipse(0,0,sc.size,sc.size*0.62,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = pal.outlineColor; ctx.lineWidth=1.4;
+  ctx.stroke();
+
+  // dorsal ridge line
+  ctx.strokeStyle=pal.ridgeColor; ctx.lineWidth=1.1;
+  ctx.beginPath(); ctx.moveTo(sVis[0].x,sVis[0].y);
+  for(let i=1;i<SPINE_N;i++) ctx.lineTo(sVis[i].x,sVis[i].y);
+  ctx.stroke();
+
+  // head details
+  const headAng = spineAngleFor(spineArr, 0);
+  const hx = s[0].x, hy = s[0].y;
+  // jaw line
+  ctx.strokeStyle=pal.jawLineColor; ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(hx+Math.cos(headAng)*8, hy+Math.sin(headAng)*8);
+  ctx.quadraticCurveTo(s[1].x, s[1].y, s[2].x+Math.cos(headAng+Math.PI/2)*3, s[2].y+Math.sin(headAng+Math.PI/2)*3);
+  ctx.stroke();
+  // brow ridges + ears
+  for(const side of [-1,1]){
+    const bx = hx + Math.cos(headAng+Math.PI/2*side)*7.5 + Math.cos(headAng)*1;
+    const by = hy + Math.sin(headAng+Math.PI/2*side)*7.5 + Math.sin(headAng)*1;
+    ctx.strokeStyle=pal.browColor; ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.arc(bx,by,3,headAng-1.2,headAng+0.4); ctx.stroke();
+    const earx = s[2].x + Math.cos(headAng+Math.PI/2*side)*7;
+    const eary = s[2].y + Math.sin(headAng+Math.PI/2*side)*7;
+    ctx.fillStyle=pal.earColor;
+    ctx.beginPath(); ctx.ellipse(earx,eary,1.6,2.4,headAng,0,Math.PI*2); ctx.fill();
+  }
+  // eyes
+  for(const side of [-1,1]){
+    const ex = hx + Math.cos(headAng+Math.PI/2*side)*6 + Math.cos(headAng)*3;
+    const ey = hy + Math.sin(headAng+Math.PI/2*side)*6 + Math.sin(headAng)*3;
+    ctx.fillStyle= opts.eyeColorOverride || pal.eyeColor; ctx.beginPath(); ctx.arc(ex,ey,2.2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=pal.eyeHighlight; ctx.beginPath(); ctx.arc(ex-0.6,ey-0.6,0.6,0,Math.PI*2); ctx.fill();
+  }
+  // nostrils
+  for(const side of [-1,1]){
+    const nx2 = hx + Math.cos(headAng+Math.PI/2*side)*2 + Math.cos(headAng)*9;
+    const ny2 = hy + Math.sin(headAng+Math.PI/2*side)*2 + Math.sin(headAng)*9;
+    ctx.fillStyle=pal.nostrilColor; ctx.beginPath(); ctx.arc(nx2,ny2,1.1,0,Math.PI*2); ctx.fill();
+  }
+
+  // forked tongue
+  if(opts.tongueActive>0){
+    const t = 1-(opts.tongueActive/0.45);
+    const len = Math.sin(t*Math.PI)*26;
+    const tx = hx+Math.cos(headAng)*(10+len), ty = hy+Math.sin(headAng)*(10+len);
+    ctx.strokeStyle=pal.tongueColor; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.moveTo(hx+Math.cos(headAng)*9, hy+Math.sin(headAng)*9); ctx.lineTo(tx,ty); ctx.stroke();
+    for(const side of [-1,1]){
+      ctx.beginPath(); ctx.moveTo(tx,ty);
+      ctx.lineTo(tx+Math.cos(headAng+0.4*side)*7, ty+Math.sin(headAng+0.4*side)*7);
+      ctx.stroke();
+    }
+  }
+  return {headX:hx, headY:hy};
+}
+
+function drawDragon(){
+  drawDragonBody(spine, legs, {
+    breathPhase: player.breathPhase, isSwimming: player.isSwimming,
+    tongueActive: player.tongueActive, palette: PLAYER_PALETTE, sizeScale: player.sizeScale,
+  });
+}
+
+function drawRival(r){
+  const sc0 = worldToScreen(r.spine[0].x, r.spine[0].y);
+  if(sc0.x<-80||sc0.x>canvas.width+80||sc0.y<-80||sc0.y>canvas.height+80) return;
+  drawDragonBody(r.spine, r.legs, {
+    breathPhase: r.breathPhase, isSwimming: r.isSwimming, tongueActive: 0,
+    palette: RIVAL_PALETTE, flashActive: r.flashT>0, sizeScale: r.sizeScale,
+    eyeColorOverride: r.state==='confront' ? '#e0442f' : null,
+  });
+
+  // health bar if damaged
+  if(r.hp<r.maxHp){
+    ctx.save(); ctx.translate(sc0.x, sc0.y-24);
+    ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(-16,-4,32,5);
+    ctx.fillStyle='#c94b4b'; ctx.fillRect(-16,-4,32*Math.max(0,r.hp/r.maxHp),5);
+    ctx.restore();
+  }
+  if(r.state==='confront'){
+    ctx.strokeStyle='rgba(230,80,60,0.8)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(sc0.x, sc0.y-30, 4+Math.sin(simTime*8)*1.5, 0, Math.PI*2); ctx.stroke();
+  }
+}
+
+// ---------- START ----------
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  document.getElementById('startScreen').style.display='none';
+  last = performance.now();
+  requestAnimationFrame(frame);
+});
+})();
+</script>
+</body>
+</html>
